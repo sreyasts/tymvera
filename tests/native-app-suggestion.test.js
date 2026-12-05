@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ANDROID_RELEASES_URL,
   WINDOWS_RELEASES_URL,
+  detectInAppBrowser,
   detectWebDevice,
   nativeAppRecommendation,
 } from '../src/planner/native';
@@ -50,5 +51,11 @@ describe('Web device detection & native app suggestion', () => {
     expect(APP_PACKAGE_INFO.android.filename).toBe('TYMVERA.apk');
     expect(APP_PACKAGE_INFO.windows.primaryUrl).toBe('/downloads/TYMVERA-Windows.bin');
     expect(APP_PACKAGE_INFO.windows.filename).toBe('TYMVERA-Windows-Setup.exe');
+  });
+
+  it('detects Instagram and social in-app browsers so Android users are guided to Chrome', () => {
+    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 14) Instagram 310.0.0')).toBe('Instagram');
+    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 14) FBAN/FBIOS')).toBe('Facebook');
+    expect(detectInAppBrowser('Mozilla/5.0 (Linux; Android 14) Chrome/125.0')).toBe('');
   });
 });

@@ -14,6 +14,14 @@ export function detectWebDevice(userAgent = typeof navigator !== 'undefined' ? n
   return 'other';
 }
 
+export function detectInAppBrowser(userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '') {
+  if (/Instagram/i.test(userAgent)) return 'Instagram';
+  if (/FBAN|FBAV/i.test(userAgent)) return 'Facebook';
+  if (/Snapchat/i.test(userAgent)) return 'Snapchat';
+  if (/Line\//i.test(userAgent)) return 'Line';
+  return '';
+}
+
 export function nativeAppRecommendation(device = detectWebDevice()) {
   if (device === 'android') {
     return {
