@@ -1,19 +1,100 @@
 import React,{useEffect,useState} from 'react';
-import {dateKey} from './model';
+import {dateKey, shiftDate} from './model';
 import {hasNativeHost,hasNativeWindows,nativeRequest} from './native';
 import {useWebReminders} from './webReminders';
 export function useNativeReminders(plan,uid){
  const web=useWebReminders(plan,uid);
- const [status,setStatus]=useState(null),[error,setError]=useState(''),[testSent,setTestSent]=useState(false);
+ const [status,setStatus]=useState(null),[error,setError]=useState('');
  async function refresh(){if(hasNativeHost())try{setStatus(await nativeRequest('status'));}catch(e){setError(e.message);}}
  useEffect(()=>{refresh();window.addEventListener('native-resume',refresh);return()=>window.removeEventListener('native-resume',refresh);},[]);
- useEffect(()=>{if(!plan||!hasNativeHost())return;const timer=setTimeout(()=>{nativeRequest('saveReminders',{plan:{...plan,days:Object.fromEntries(Object.entries(plan.days).filter(([date])=>date>=dateKey())),dayModes:Object.fromEntries(Object.entries(plan.dayModes||{}).filter(([date])=>date>=dateKey()))},uid:uid||''}).then(setStatus).catch(e=>setError(e.message));},500);return()=>clearTimeout(timer);},[plan,uid]);
- async function action(method){try{if(method!=='testReminder')setTestSent(false);await nativeRequest(method);if(method==='testReminder')setTestSent(true);await refresh();setError('');}catch(e){setError(e.message);}}
- return {status,error,testSent,action,web};
+ useEffect(() => {
+  if (!plan || !hasNativeHost()) return;
+  let current = true;
+  const since = shiftDate(dateKey(), -1);
+  const recent = (records) => Object.fromEntries(
+    Object.entries(records || {}).filter(([date]) => date >= since),
+  );
+  nativeRequest('saveReminders', {
+    plan: { ...plan, days: recent(plan.days), dayModes: recent(plan.dayModes) },
+    uid: uid || '',
+  }).then((value) => { if (current) setStatus(value); })
+    .catch((e) => { if (current) setError(e.message); });
+  return () => { current = false; };
+ }, [plan, uid]);
+
+ async function action(method, payload) {
+  setError('');
+  try {
+   const result = await nativeRequest(method, payload);
+   if (result && typeof result === 'object') setStatus(result);
+   else await refresh();
+   return true;
+  } catch (e) {
+   setError(e.message);
+   return false;
+  }
+ }
+ return { status, error, action, web };
 }
-export default function NativeReminders({controller}){
- const {status,error,testSent,action,web}=controller;
- if(!hasNativeHost())return <section className="settings-section"><h2>Web reminders</h2><p>{!web.supported?'Notifications are unavailable in this browser.':web.enabled && web.permission==='granted'?'Enabled while this web app is running.':'Web reminders are off or blocked.'}</p><div className="button-row"><button className="secondary" disabled={!web.supported} onClick={web.toggle}>{web.enabled?'Turn off web reminders':'Enable web reminders'}</button>{web.enabled&&web.permission==='granted'&&<button className="secondary" onClick={web.test}>Send test notification</button>}</div><p className="fine-print">The TYMVERA logo appears in system notifications. Your browser and operating system control their layout and light/dark theme. Browser timers may pause in the background; closed-tab scheduled push is not configured. For screen-off and app-closed reminders, use the Android APK. No device can display notifications while fully powered off.</p>{web.testSent&&<p role="status">Test sent. Check your notification tray.</p>}{web.error&&<p className="error-text" role="alert">{web.error}</p>}</section>;
- if(hasNativeWindows())return <section className="settings-section"><h2>Windows reminders</h2><p>Native Windows toast notifications remind you when a timed block starts, even while the window is closed to the system tray. Anytime blocks have no reminder.</p><p>{!status?'Checking Windows…':!status.enabled?'Reminders are off.':!status.notificationsGranted?'Windows notifications appear muted or blocked in System > Notifications.':`${status.scheduled} upcoming reminders scheduled.${status.launchAtStartup?' Starts automatically with Windows.':''}`}</p><div className="button-row"><button className="secondary" onClick={()=>action(status?.enabled?'disableReminders':'enableReminders')}>{status?.enabled?'Turn off reminders':'Enable reminders'}</button><button className="secondary" onClick={()=>action(status?.launchAtStartup?'disableStartup':'enableStartup')}>{status?.launchAtStartup?'Disable startup launch':'Start with Windows'}</button>{status?.enabled&&!status?.notificationsGranted&&<button className="secondary" onClick={()=>action('notificationSettings')}>Windows notification settings</button>}<button className="secondary" onClick={()=>action('testReminder')}>Send test notification</button></div><p className="fine-print">Closing the window keeps TYMVERA running in the Windows system tray so scheduled reminders still fire. Windows controls notification banner layout, Focus Assist, and light/dark appearance. Recent missed reminders up to 12 hours are summarized on reopen or wake. Nothing can display while the PC is powered off.</p>{testSent&&<p role="status">Test notification sent. Check Windows Action Center.</p>}{status?.error&&<p className="error-text" role="alert">{status.error}</p>}{error&&<p className="error-text" role="alert">{error}</p>}</section>;
- return <section className="settings-section"><h2>Android reminders</h2><p>Local Android alarms remind you when a timed block starts, even with the screen off or the app closed. Anytime blocks have no reminder.</p><p>{!status?'Checking Android…':!status.enabled?'Reminders are off.':!status.notificationsGranted?'Notifications are blocked in Android settings.':`${status.scheduled} upcoming reminders scheduled. ${status.exactAlarmAllowed?'Precise timing is allowed.':'Timing may be delayed until Alarms & reminders permission is allowed.'}`}</p><div className="button-row"><button className="secondary" onClick={()=>action(status?.enabled?'disableReminders':'enableReminders')}>{status?.enabled?'Turn off reminders':'Enable reminders'}</button>{status?.enabled&&!status.notificationsGranted&&<button className="secondary" onClick={()=>action('notificationSettings')}>Notification settings</button>}{status?.enabled&&!status.exactAlarmAllowed&&<button className="secondary" onClick={()=>action('alarmSettings')}>Allow precise reminders</button>}<button className="secondary" disabled={!status?.notificationsGranted} onClick={()=>action('testReminder')}>Send test notification</button></div><p className="fine-print">The TYMVERA icon and accent use the Android system notification layout and system light/dark theme. Nothing can display while the phone is powered off. Recent missed reminders are summarized after restart or reopening. Local reminders work offline and are restored after reboot. Open this app after changing schedules on the web so this phone receives the changes. Force-stop, disabled notifications, Do Not Disturb, or device restrictions can block or silence delivery.</p>{status?.error&&<p className="error-text" role="alert">{status.error}</p>}{error&&<p className="error-text" role="alert">{error}</p>}</section>;
+
+export default function NativeReminders({ controller, inline = false }) {
+ const { status, error, action, web } = controller;
+ const native = hasNativeHost();
+ const supported = native ? !!status : web.supported;
+ const enabled = native ? !!status?.enabled : web.enabled;
+ const granted = native ? status?.notificationsGranted : web.permission === 'granted';
+ const includeStarts = native ? !!status?.includeStarts : web.includeStarts;
+ const notice = native ? error || status?.error : web.error;
+ const [testSent, setTestSent] = useState(false);
+ if(hasNativeWindows())return inline ? null : <section className="settings-section"><h2>Windows reminders</h2><p>Native Windows toast notifications remind you when a timed block starts, even while the window is closed to the system tray. Anytime blocks have no reminder.</p><p>{!status?'Checking Windows…':!status.enabled?'Reminders are off.':!status.notificationsGranted?'Windows notifications appear muted or blocked in System > Notifications.':`${status.scheduled} upcoming reminders scheduled.${status.launchAtStartup?' Starts automatically with Windows.':''}`}</p><div className="button-row"><button className="secondary" onClick={()=>action(status?.enabled?'disableReminders':'enableReminders')}>{status?.enabled?'Turn off reminders':'Enable reminders'}</button><button className="secondary" onClick={()=>action(status?.launchAtStartup?'disableStartup':'enableStartup')}>{status?.launchAtStartup?'Disable startup launch':'Start with Windows'}</button>{status?.enabled&&!status?.notificationsGranted&&<button className="secondary" onClick={()=>action('notificationSettings')}>Windows notification settings</button>}<button className="secondary" onClick={() => action('testReminder').then(setTestSent)}>Send test notification</button></div><p className="fine-print">Closing the window keeps TYMVERA running in the Windows system tray so scheduled reminders still fire. Windows controls notification banner layout, Focus Assist, and light/dark appearance. Recent missed reminders up to 12 hours are summarized on reopen or wake. Nothing can display while the PC is powered off.</p>{testSent&&<p role="status">Test notification sent. Check Windows Action Center.</p>}{status?.error&&<p className="error-text" role="alert">{status.error}</p>}{error&&<p className="error-text" role="alert">{error}</p>}</section>;
+ const toggle = () => native ? action(enabled ? 'disableReminders' : 'enableReminders') : web.toggle();
+ const setStarts = (value) => native ? action('setReminderStarts', { enabled: value }) : web.setIncludeStarts(value);
+ const statusText = !supported
+  ? native ? 'Checking Android…' : 'Notifications are unavailable in this browser.'
+  : !enabled ? 'Get a reminder when timed blocks end.'
+  : !granted ? 'Allow notifications in device settings.'
+  : native
+   ? `${status.scheduled} upcoming reminders${status.exactAlarmAllowed ? ' scheduled.' : ' scheduled. Timing may vary.'}`
+   : 'Reminders run while this page is open.';
+
+ if (inline) {
+  const precise = native && enabled && granted && !status.exactAlarmAllowed;
+  if (!supported || (enabled && granted && !precise)) return null;
+  return (
+   <aside className="reminder-inline" aria-label="End reminders">
+    <p>{statusText}</p>
+    {precise
+     ? <button className="secondary" onClick={() => action('alarmSettings')}>Allow precise reminders</button>
+     : (!enabled || native) && <button className="secondary" onClick={enabled ? () => action('notificationSettings') : toggle}>
+       {enabled ? 'Notification settings' : 'Enable end reminders'}
+      </button>}
+    {notice && <p className="error-text" role="alert">{notice}</p>}
+   </aside>
+  );
+ }
+
+ return (
+  <section className="settings-section">
+   <h2>Task reminders</h2>
+   <p>{statusText}</p>
+   <p>{native ? 'Android can notify you with the screen off or the app closed.' : 'Use the Android app for reminders when the app is closed.'} Anytime blocks have no reminder.</p>
+   <div className="button-row">
+    <button className="secondary" disabled={!supported} onClick={toggle}>
+     {enabled ? 'Turn off reminders' : 'Enable end reminders'}
+    </button>
+    {native && enabled && !granted && <button className="secondary" onClick={() => action('notificationSettings')}>Notification settings</button>}
+    {native && enabled && granted && !status.exactAlarmAllowed && <button className="secondary" onClick={() => action('alarmSettings')}>Allow precise reminders</button>}
+    {enabled && granted && <button className="text-button" onClick={async () => {
+     if (native) setTestSent(await action('testReminder'));
+     else await web.test();
+    }}>Send test notification</button>}
+   </div>
+   {enabled && <label className="reminder-option">
+    <input type="checkbox" checked={includeStarts} onChange={(event) => setStarts(event.target.checked)} />
+    Also remind me when a block starts
+   </label>}
+   {(testSent || web.testSent) && <p role="status">Check your notification tray for the test reminder.</p>}
+   {notice && <p className="error-text" role="alert">{notice}</p>}
+  </section>
+ );
 }

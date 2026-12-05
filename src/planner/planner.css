@@ -887,8 +887,9 @@ legend {
   }
 }
 @media (max-width: 600px) {
+  html { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .app-shell {
-    padding: 0 22px;
+    padding: 0 22px calc(96px + env(safe-area-inset-bottom));
   }
   .app-header {
     height: 80px;
@@ -1087,19 +1088,6 @@ summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.day-version {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0 0 20px;
-}
-.day-version select {
-  font-size: 12px;
-  max-width: 75%;
-}
 .progress-filters {
   display: flex;
   align-items: flex-end;
@@ -1127,8 +1115,7 @@ summary:focus-visible {
 }
 .version-block {
   border-top: 1px solid var(--line);
-  margin-top: 24px;
-  padding-top: 20px;
+  margin-top: 4px;
 }
 .version-list {
   margin-top: 28px;
@@ -1207,3 +1194,100 @@ summary {
 .tour-popover strong { font-size: 15px; }
 .tour-popover p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .tour-popover-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
+/* Today and timetable setup */
+.plan-switcher {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin: 12px 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.plan-switcher strong { overflow-wrap: anywhere; }
+.plan-label { display: block; color: var(--muted); font-size: 12px; }
+.plan-switcher-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.plan-switcher-actions select {
+  min-width: 0;
+  max-width: min(48vw, 240px);
+  min-height: 44px;
+  padding: 4px 8px;
+  color: var(--ink);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.day-summary .next-block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  margin-top: 14px;
+}
+.next-block > :first-child { grid-column: 1 / -1; font-size: 12px; }
+.next-block strong { color: var(--ink); overflow-wrap: anywhere; }
+.next-block > :last-child { text-align: right; }
+.setup-guide {
+  margin-bottom: 20px;
+  padding: clamp(16px, 4vw, 28px);
+  border-radius: 12px;
+  background: var(--tint);
+}
+.setup-guide h3 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
+.setup-guide p { margin: 4px 0 16px; color: var(--muted); }
+.setup-preview { margin: 0 0 16px; padding: 0; list-style: none; }
+.setup-preview li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.setup-preview time { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 650; }
+.version-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; }
+.version-title span { color: var(--accent); font-size: 12px; font-weight: 700; }
+.version-editor details > summary, .utility-settings > summary {
+  cursor: pointer;
+  display: list-item;
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 650;
+}
+.version-editor details > summary span { margin-inline-start: 8px; color: var(--muted); font-weight: 500; }
+.version-editor details[open] > summary { margin-bottom: 8px; }
+.version-editor summary:focus-visible, .utility-settings summary:focus-visible, .plan-switcher select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.utility-settings { padding-block: 0; }
+.utility-settings[open] { padding-bottom: 12px; }
+.reminder-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  padding: 4px 0 12px;
+}
+.reminder-inline p { margin: 0; color: var(--muted); }
+.reminder-inline .error-text { flex-basis: 100%; color: var(--danger); }
+
+.reminder-option { display: flex; gap: 8px; align-items: center; min-height: 44px; margin-top: 8px; }
+.reminder-option input { accent-color: var(--accent); }
+
+.starter-version-name { display: grid; gap: 6px; }
+.starter-version-name input, .starter-duration input {
+  min-width: 0;
+  padding: 8px;
+  color: var(--ink);
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.starter-duration { display: flex; align-items: center; gap: 6px; }
+.starter-duration input { width: 80px; }
+.starter-add > summary, .personal-block-row > summary { display: list-item; padding: 8px 0; }
+.personal-block-row > summary span { margin-inline-start: 8px; color: var(--muted); }
+.personal-block-row:not([open]) > summary { min-height: 36px; }

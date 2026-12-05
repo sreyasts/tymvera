@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from "react";
-import { dateKey, newId, reviseRoutine, stamp, WEIGHTS } from "./model";
-import { hasNativeAndroid, hasNativeWindows } from "./native";
+import { dateKey, newId, saveRoutineVersion, selectDayVersion, stamp, taskWeight, WEIGHTS } from "./model";
+import NativeReminders from "./NativeReminders";
 import { useBackLayer } from "./navigation";
 
 export const onboardingKey = (uid) => `tymvera_onboarded_v1_${uid || "guest"}`;
@@ -41,33 +41,31 @@ export function suggestNextStartTime(blocks = []) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-export function buildPersonalizedRoutines(plan, blocks = [], repeatDays = [0, 1, 2, 3, 4, 5, 6], today = dateKey()) {
-  const valid = blocks.filter((b) => b && String(b.name || "").trim());
-  if (!valid.length) return plan;
-  const days = Array.isArray(repeatDays) && repeatDays.length ? [...repeatDays].sort() : [0, 1, 2, 3, 4, 5, 6];
-  const routines = { ...(plan.routines || {}) };
-  for (const b of valid) {
-    const id = newId();
-    routines[id] = reviseRoutine(
-      null,
-      {
-        id,
-        name: String(b.name).trim().slice(0, 120),
-        start: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.start || "") ? b.start : "",
-        duration: Math.max(1, Math.min(1440, Number(b.duration) || 30)),
-        weight: [1, 2, 3, 4].includes(Number(b.weight)) ? Number(b.weight) : 2,
-        days,
-        from: today,
-        updatedAt: stamp(),
-        deleted: false,
-      },
-      today,
-    );
-  }
-  return { ...plan, routines };
+export const STARTER_BLOCKS = [
+  ["07:30", "Morning routine", 45, 2],
+  ["09:00", "School or work", 180, 3],
+  ["12:00", "Lunch break", 60, 1],
+  ["14:00", "Focus time", 90, 3],
+  ["17:00", "Move or unwind", 45, 2],
+  ["19:00", "Dinner and personal time", 120, 1],
+];
+
+export function buildStarterVersion(plan, blocks, repeatDays, today = dateKey(), name = "Weekday") {
+  const updatedAt = stamp();
+  const valid = blocks.filter((block) => block.name.trim()).map((block) => ({
+    id: block.id || newId(),
+    name: block.name.trim().slice(0, 120),
+    start: /^([01]\d|2[0-3]):[0-5]\d$/.test(block.start || "") ? block.start : "",
+    duration: Math.max(1, Math.min(1440, Math.round(Number(block.duration) || 30))),
+    weight: taskWeight(block),
+    updatedAt,
+  }));
+  if (!valid.length || !name.trim()) return plan;
+  const version = { id: newId(), name: name.trim(), blocks: valid, autoDays: repeatDays, updatedAt };
+  return selectDayVersion(saveRoutineVersion(plan, version, today), today, version.id);
 }
 
-const WEEKDAY_SHORT = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DURATION_PRESETS = [30, 45, 60, 90, 120];
 
 export const TOUR_STEPS = [
@@ -88,9 +86,9 @@ export const TOUR_STEPS = [
     body: "Tap the pencil icon to change a block's time, priority weight (1–4 pts), or repeat days.",
   },
   {
-    target: '[data-tour="progress-tab"]',
-    title: "Track your momentum",
-    body: "Open Progress to see 7–365 day charts, and open Account for Day presets (like Weekdays or Monk) and Google sync.",
+    target: '[data-tour="versions"]',
+    title: "Switch timetables with Versions",
+    body: "Use Versions to copy this timetable for a different kind of day. Pick repeat days or switch from Today whenever you need.",
   },
 ];
 
@@ -182,31 +180,21 @@ export function SpotlightTour({ stepIndex, onNext, onClose }) {
 }
 
 export default function OnboardingGuide({
-  user,
-  login,
-  busy,
-  authError,
   change,
   nativeReminders,
   onComplete,
   onStartTour,
 }) {
-  const [step, setStep] = useState(user ? 1 : 0);
-  const [blocks, setBlocks] = useState([]);
+  const [saved, setSaved] = useState(false);
+  const [versionName, setVersionName] = useState("Weekday");
+  const [blocks, setBlocks] = useState(() => STARTER_BLOCKS.map(([start, name, duration, weight]) => ({
+    id: newId(), start, name, duration, weight,
+  })));
   const [customName, setCustomName] = useState("");
-  const [days, setDays] = useState([0, 1, 2, 3, 4, 5, 6]);
+  const [days, setDays] = useState([1, 2, 3, 4, 5]);
   const [builderError, setBuilderError] = useState("");
 
-  useBackLayer(true, () => {
-    if (step > 0) setStep((s) => s - 1);
-    else onComplete();
-  });
-
-  useEffect(() => {
-    if (user && step === 0) {
-      setStep(1);
-    }
-  }, [user, step]);
+  useBackLayer(true, onComplete);
 
   function addBlockItem(item) {
     const trimmed = String(item.name || "").trim();
@@ -232,90 +220,52 @@ export default function OnboardingGuide({
     setBlocks((prev) => prev.filter((b) => b.id !== id));
   }
 
-  function savePersonalRoutine() {
-    const valid = blocks.filter((b) => b.name.trim());
-    if (!valid.length) {
-      setBuilderError("Tap a quick activity above or type your first block to continue.");
+  function saveTimetable() {
+    if (!versionName.trim() || !blocks.length || blocks.some((block) => !block.name.trim())) {
+      setBuilderError("Name your timetable and each block you want to keep.");
       return;
     }
-    if (!days.length) {
-      setBuilderError("Choose at least one day to repeat.");
+    if (blocks.some((block) => !Number.isInteger(Number(block.duration)) || Number(block.duration) < 1 || Number(block.duration) > 1440)) {
+      setBuilderError("Enter a duration between 1 and 1,440 minutes for each block.");
       return;
     }
-    change((p) => buildPersonalizedRoutines(p, valid, days, dateKey()));
+    change((plan) => buildStarterVersion(plan, blocks, days, dateKey(), versionName));
     setBuilderError("");
-    setStep(2);
+    setSaved(true);
   }
 
-  const { status, action, web, testSent, error: reminderError } = nativeReminders;
-  const isAndroid = hasNativeAndroid();
-  const isWindows = hasNativeWindows();
-
   return (
-    <section className="onboarding-card" aria-label="Personalized setup">
+    <section className="onboarding-card" aria-label="Timetable setup">
       <div className="onboarding-header">
-        <div>
-          <span className="onboarding-kicker">Step {step + 1} of 3</span>
-          <h1>
-            {step === 0
-              ? "Welcome to TYMVERA"
-              : step === 1
-                ? "Build your personal day"
-                : "Enable reminders & quick tour"}
-          </h1>
-        </div>
+        <h1>{saved ? "Your timetable is ready" : "Set up your timetable"}</h1>
         <button type="button" className="text-button" onClick={onComplete}>
-          Skip
+          {saved ? "Go to Today" : "Skip setup"}
         </button>
       </div>
 
-      <div className="onboarding-steps three" aria-hidden="true">
-        {[0, 1, 2].map((idx) => (
-          <span key={idx} className={idx <= step ? "active" : ""} />
-        ))}
-      </div>
-
-      {step === 0 && (
+      {!saved && (
         <div className="onboarding-body">
-          <p>
-            Your plan stays strictly private to your account and syncs across your phone, Windows PC, and the web.
-          </p>
-          {user ? (
-            <div className="onboarding-callout">
-              <strong>Signed in as {user.displayName || user.email}</strong>
-              <p>Connected to Google Cloud Firestore.</p>
+          <p>Open a block to adjust it. This timetable becomes a version you can copy for different days.</p>
+          <label className="starter-version-name">
+            Timetable name
+            <input maxLength={80} value={versionName} onChange={(event) => setVersionName(event.target.value)} />
+          </label>
+          <fieldset>
+            <legend>Use automatically on</legend>
+            <div className="repeat-days">
+              {WEEKDAY_SHORT.map((label, index) => (
+                <button key={label} type="button" aria-pressed={days.includes(index)}
+                  className={days.includes(index) ? "active" : ""}
+                  onClick={() => setDays((previous) => previous.includes(index)
+                    ? previous.filter((day) => day !== index) : [...previous, index].sort())}>
+                  {label}
+                </button>
+              ))}
             </div>
-          ) : (
-            <div className="onboarding-actions">
-              <button type="button" className="primary" disabled={busy} onClick={login}>
-                {busy ? "Opening Google…" : "Sign up / Continue with Google"}
-              </button>
-              <button type="button" className="secondary" onClick={() => setStep(1)}>
-                Try on this device first
-              </button>
-            </div>
-          )}
-          {authError && (
-            <p className="error-text" role="alert">
-              {authError}
-            </p>
-          )}
-          {user && (
-            <div className="onboarding-footer">
-              <span className="fine-print">Takes ~30 seconds to build your day.</span>
-              <button type="button" className="primary" onClick={() => setStep(1)}>
-                Next: Build my day
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {step === 1 && (
-        <div className="onboarding-body">
-          <p>
-            Tap activities you actually do — times auto-fill in order and you can tweak any block in one tap.
-          </p>
+            <p className="fine-print">Leave the days clear to switch to this version manually.</p>
+          </fieldset>
+          <details className="starter-add">
+          <summary>Add more activities</summary>
           <div className="quick-chip-row" aria-label="Quick add activities">
             {QUICK_ACTIVITIES.map((act) => (
               <button
@@ -357,11 +307,13 @@ export default function OnboardingGuide({
               Add
             </button>
           </div>
+          </details>
 
           {blocks.length > 0 && (
             <div className="personal-builder-list">
               {blocks.map((b) => (
-                <div className="personal-block-row" key={b.id}>
+                <details className="personal-block-row" key={b.id}>
+                  <summary><strong>{b.name || "Unnamed block"}</strong><span>{b.start || "Anytime"} · {b.duration || 0} min</span></summary>
                   <div className="personal-block-top">
                     <input
                       type="text"
@@ -394,10 +346,15 @@ export default function OnboardingGuide({
                           className={Number(b.duration) === mins ? "active" : ""}
                           onClick={() => updateBlockItem(b.id, { duration: mins })}
                         >
-                          {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                          {mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`}
                         </button>
                       ))}
                     </div>
+                    <label className="starter-duration">
+                      Minutes
+                      <input type="number" min="1" max="1440" value={b.duration}
+                        onChange={(event) => updateBlockItem(b.id, { duration: event.target.value })} />
+                    </label>
                     <select
                       aria-label={`Priority for ${b.name}`}
                       value={b.weight}
@@ -410,31 +367,10 @@ export default function OnboardingGuide({
                       ))}
                     </select>
                   </div>
-                </div>
+                </details>
               ))}
             </div>
           )}
-
-          <fieldset>
-            <legend>Repeat on</legend>
-            <div className="repeat-days">
-              {WEEKDAY_SHORT.map((label, i) => (
-                <button
-                  key={`${label}-${i}`}
-                  type="button"
-                  aria-pressed={days.includes(i)}
-                  className={days.includes(i) ? "active" : ""}
-                  onClick={() =>
-                    setDays((prev) =>
-                      prev.includes(i) ? prev.filter((d) => d !== i) : [...prev, i].sort(),
-                    )
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
 
           {builderError && (
             <p className="error-text" role="alert">
@@ -443,77 +379,21 @@ export default function OnboardingGuide({
           )}
 
           <div className="onboarding-footer">
-            <button type="button" className="text-button" onClick={() => setStep(0)}>
-              Back
-            </button>
-            <button type="button" className="primary" onClick={savePersonalRoutine}>
-              Save my plan ({blocks.length})
+            <button type="button" className="primary" onClick={saveTimetable}>
+              Save and use timetable
             </button>
           </div>
         </div>
       )}
 
-      {step === 2 && (
+      {saved && (
         <div className="onboarding-body">
-          <div className="onboarding-callout">
-            <strong>Your personal plan is live</strong>
-            <p>Turn on reminders so TYMVERA alerts you when each timed block begins, then take a 20-second interactive click tour.</p>
-          </div>
-          {!isAndroid && !isWindows ? (
-            <div className="button-row">
-              <button type="button" className="secondary" disabled={!web.supported} onClick={web.toggle}>
-                {web.enabled ? "Web reminders enabled ✓" : "Enable web reminders"}
-              </button>
-              {web.enabled && web.permission === "granted" && (
-                <button type="button" className="secondary" onClick={web.test}>
-                  Send test notification
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="button-row">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => action(status?.enabled ? "disableReminders" : "enableReminders")}
-              >
-                {status?.enabled ? "Reminders enabled ✓" : "Enable reminders"}
-              </button>
-              {isWindows && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => action(status?.launchAtStartup ? "disableStartup" : "enableStartup")}
-                >
-                  {status?.launchAtStartup ? "Starts with Windows ✓" : "Start with Windows"}
-                </button>
-              )}
-              <button type="button" className="secondary" onClick={() => action("testReminder")}>
-                Send test notification
-              </button>
-            </div>
-          )}
-          {(testSent || web.testSent) && <p role="status">Test notification sent!</p>}
-          {(reminderError || status?.error || web.error) && (
-            <p className="error-text" role="alert">
-              {reminderError || status?.error || web.error}
-            </p>
-          )}
-          <div className="onboarding-footer">
-            <button type="button" className="text-button" onClick={onComplete}>
-              Done without tour
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                onComplete();
-                onStartTour?.();
-              }}
-            >
-              Show me how it works →
-            </button>
-          </div>
+          <p>Start using this timetable today. Open Versions whenever you want to reuse or copy it.</p>
+          <NativeReminders controller={nativeReminders} inline />
+          <button type="button" className="primary" onClick={() => {
+            onComplete();
+            onStartTour();
+          }}>Take a quick tour</button>
         </div>
       )}
     </section>

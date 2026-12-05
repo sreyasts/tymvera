@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {emptyPlan, blocksForDay, dayStats, saveRoutineVersion, selectDayVersion, renameTask, mergePlans, blockEnd, recordTaskTime} from '../src/planner/model';
+import {emptyPlan, blocksForDay, dayStats, saveRoutineVersion, selectDayVersion, renameTask, mergePlans, blockEnd, recordTaskTime, visibleRoutineVersions} from '../src/planner/model';
 import {progressSeries, taskTotals, groupProgress} from '../src/planner/progress';
 const row=(id,weight=2,extra={})=>({id,name:id,start:'09:00',duration:120,weight,updatedAt:10,...extra});
 function plan(){return {...emptyPlan(),trackingStart:'2026-11-01',templates:{weekday:{id:'weekday',name:'Weekdays',autoDays:[1,2,3,4,5],blocks:[row('study',4)],updatedAt:10},sat:{id:'sat',name:'Saturday',autoDays:[6],blocks:[row('gym',2)],updatedAt:10},sun:{id:'sun',name:'Sunday',autoDays:[0],blocks:[row('skills',4)],updatedAt:10}}};}
@@ -43,6 +43,28 @@ describe('Weighted automatic day presets',()=>{
   expect(blockEnd(p.days['2026-11-01'].night)).toEqual({time:'06:00',nextDay:true});
   const series=progressSeries(p,2,'','2026-11-02');expect(series.map(d=>d.minutes)).toEqual([120,360]);expect(series.map(d=>d.done)).toEqual([1,0]);
   expect(taskTotals(p,['2026-11-02'])[0].minutes).toBe(360);
+ });
+ it('orders newly created versions first without moving an older one on edit',()=>{
+  let p=plan();
+  p=saveRoutineVersion(p,{id:'new',name:'New version',blocks:[],updatedAt:20},'2026-11-05');
+  p=saveRoutineVersion(p,{...p.templates.weekday,updatedAt:30},'2026-11-05');
+  expect(visibleRoutineVersions(p)[0].id).toBe('new');
+ });
+ it('can activate a blank version without dropping completed work',()=>{
+  const date='2026-11-05';
+  let p=plan();
+  p.days[date]={done:row('done',2,{completed:true}),manual:row('manual',2,{dayOnly:true})};
+  p=saveRoutineVersion(p,{id:'blank',name:'Blank version',blocks:[],updatedAt:20},date);
+  p=selectDayVersion(p,date,'blank');
+  expect(blocksForDay(p,date).map(b=>b.id)).toEqual(['done']);
+ });
+ it('refreshes the active version today while leaving prior snapshots intact',()=>{
+  const today='2026-11-05';
+  let p=selectDayVersion(plan(),'2026-11-04','weekday');
+  p=selectDayVersion(p,today,'weekday');
+  p=saveRoutineVersion(p,{...p.templates.weekday,blocks:[row('study',4,{start:'16:00'})],updatedAt:20},today);
+  expect(blocksForDay(p,today)[0].start).toBe('16:00');
+  expect(blocksForDay(p,'2026-11-04')[0].start).toBe('09:00');
  });
  it('does not resurrect reset progress from a stale device in either merge order',()=>{
   const old=plan(),fresh={...emptyPlan(),resetAt:100,trackingStart:'2026-11-01'};expect(mergePlans(old,fresh)).toEqual(fresh);expect(mergePlans(fresh,old)).toEqual(fresh);
