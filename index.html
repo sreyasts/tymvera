@@ -72,16 +72,22 @@
   </style>
   <!-- PWA Offline Service Worker Registration -->
   <script>
-    if ('serviceWorker' in navigator && !window.NativeAndroid && !window.NativeWindows) {
-      window.addEventListener('load', function() {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' })
-          .then(function(reg) {
-            console.log('[TYMVERA SW] Registered with scope:', reg.scope);
-          })
-          .catch(function(err) {
-            console.warn('[TYMVERA SW] Registration note:', err);
-          });
-      });
+    if ('serviceWorker' in navigator) {
+      if (window.NativeAndroid || window.NativeWindows) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(reg) { reg.unregister(); });
+        }).catch(function() {});
+      } else {
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .then(function(reg) {
+              console.log('[TYMVERA SW] Registered with scope:', reg.scope);
+            })
+            .catch(function(err) {
+              console.warn('[TYMVERA SW] Registration note:', err);
+            });
+        });
+      }
     }
   </script>
 </head>
