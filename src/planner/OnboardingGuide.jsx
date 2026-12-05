@@ -13,8 +13,8 @@ export function isPlanEmpty(plan) {
   return !hasDays && !hasRoutines && !hasTemplates;
 }
 
-export function shouldShowOnboarding(plan, uid, dismissed = false) {
-  if (!plan || dismissed) return false;
+export function shouldShowOnboarding(plan, uid, dismissed = false, cloudLoading = false) {
+  if (!plan || dismissed || cloudLoading || plan.onboarded) return false;
   try {
     if (localStorage.getItem(onboardingKey(uid)) === "true") return false;
   } catch {}
@@ -182,6 +182,7 @@ export function SpotlightTour({ stepIndex, onNext, onClose }) {
 export default function OnboardingGuide({
   change,
   nativeReminders,
+  onDownloadApp,
   onComplete,
   onStartTour,
 }) {
@@ -389,7 +390,7 @@ export default function OnboardingGuide({
       {saved && (
         <div className="onboarding-body">
           <p>Start using this timetable today. Open Versions whenever you want to reuse or copy it.</p>
-          <NativeReminders controller={nativeReminders} inline />
+          <NativeReminders controller={nativeReminders} inline onDownloadApp={onDownloadApp} />
           <button type="button" className="primary" onClick={() => {
             onComplete();
             onStartTour();

@@ -30,8 +30,9 @@ const RoutineVersions = lazy(() => import("./RoutineVersions"));
 import {useAppBack,useBackLayer} from './navigation';
 import {detectWebDevice,hasNativeHost,nativeAppRecommendation,nativeRequest} from './native';
 import NativeReminders,{useNativeReminders} from './NativeReminders';
+import PlannerDownloadModal from './PlannerDownloadModal';
 import NativeUpdates,{useNativeUpdates,UpdateNotice} from './NativeUpdates';
-import OnboardingGuide, { onboardingKey, shouldShowOnboarding, SpotlightTour, STARTER_BLOCKS, TOUR_STEPS } from './OnboardingGuide';
+import OnboardingGuide, { isPlanEmpty, onboardingKey, shouldShowOnboarding, SpotlightTour, STARTER_BLOCKS, TOUR_STEPS } from './OnboardingGuide';
 import {
   PERIODS,
   progressSeries,
@@ -205,6 +206,7 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [spotlightStep, setSpotlightStep] = useState(-1);
+  const [downloadPlatform, setDownloadPlatform] = useState(null);
   const [appBannerDismissed, setAppBannerDismissed] = useState(() => {
     try { return localStorage.getItem('tymvera_hide_app_banner') === 'true'; } catch { return false; }
   });
@@ -218,8 +220,9 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
   }
   function finishOnboarding() {
     try {
-      localStorage.setItem(onboardingKey(user?.uid), "true");
+      localStorage.setItem(onboardingKey(uid), "true");
     } catch {}
+    if (plan && !plan.onboarded) change((p) => ({ ...p, onboarded: true }));
     setOnboardingDismissed(true);
     setTourOpen(false);
     setTab("today");
@@ -235,6 +238,15 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
       return "system";
     }
   });
+  const [showLoadingText, setShowLoadingText] = useState(false);
+  useEffect(() => {
+    if (plan || localStatus === "error") {
+      setShowLoadingText(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoadingText(true), 150);
+    return () => clearTimeout(timer);
+  }, [!!plan, localStatus]);
   const [importError, setImportError] = useState("");
   const fileRef = useRef(null);
   const today = dateKey();
@@ -243,7 +255,16 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
   const automatic = useMemo(() => (plan ? automaticTemplate(plan, date) : null), [plan, date]);
   const selectedVersion = plan?.dayModes?.[date]?.templateId || "";
   const activeVersion = selectedVersion ? plan.templates?.[selectedVersion] : automatic;
-  const showSetup = date === today && shouldShowOnboarding(plan, user?.uid, onboardingDismissed);
+  const cloudLoading = !!(uid && online && cloudStatus === "connecting");
+  const showSetup = date === today && shouldShowOnboarding(plan, uid, onboardingDismissed, cloudLoading);
+  useEffect(() => {
+    if (!plan) return;
+    if (plan.onboarded || !isPlanEmpty(plan)) {
+      try {
+        localStorage.setItem(onboardingKey(uid), "true");
+      } catch {}
+    }
+  }, [plan, uid]);
   const nextBlock = date >= today && blocks.find((block) => !block.completed);
   const stats = useMemo(
     () => ({ ...dayStats(blocks), minutes: plan ? (progressSeries(plan, 1, "", date)[0]?.minutes || 0) : 0 }),
@@ -590,15 +611,14 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
               <p>{webAppRecommendation.reason}</p>
             </div>
             <div className="app-suggest-actions">
-              <a
-                className="primary compact inline-link"
-                href={webAppRecommendation.url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                className="primary compact"
+                onClick={() => setDownloadPlatform(webAppRecommendation.targetPlatform)}
               >
                 {webAppRecommendation.cta}
-              </a>
-              <button className="text-button" onClick={dismissAppBanner}>
+              </button>
+              <button type="button" className="text-button" onClick={dismissAppBanner}>
                 Not now
               </button>
             </div>
@@ -630,21 +650,22 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
           </div>
         )}
         {!plan ? (
-          <section className="empty-state" aria-busy={localStatus !== "error"}>
-            <h1>
-              {localStatus === "error"
-                ? "Your plan needs attention"
-                : "Opening your plan…"}
-            </h1>
-            <p>
-              {localStatus === "error"
-                ? "Your existing data has been left untouched. Reload to try again."
-                : "Reading the blocks saved on this device."}
-            </p>
-            {localStatus === "error" && (
+          localStatus === "error" ? (
+            <section className="empty-state">
+              <h1>Your plan needs attention</h1>
+              <p>Your existing data has been left untouched. Reload to try again.</p>
               <button onClick={() => location.reload()}>Reload</button>
-            )}
-          </section>
+            </section>
+          ) : (
+            <section className="empty-state" aria-busy="true">
+              {showLoadingText && (
+                <>
+                  <h1>Opening your plan…</h1>
+                  <p>Reading the blocks saved on this device.</p>
+                </>
+              )}
+            </section>
+          )
         ) : (
           <>
             {tab === "today" && (
@@ -653,6 +674,7 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                   <OnboardingGuide
                     change={change}
                     nativeReminders={nativeReminders}
+                    onDownloadApp={setDownloadPlatform}
                     onComplete={finishOnboarding}
                     onStartTour={() => {
                       setTab("today");
@@ -831,7 +853,7 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                     </div>
                   )}
                   {date === today && (hasNativeHost() || appBannerDismissed) && blocks.some((block) => block.start && !block.completed) &&
-                    <NativeReminders controller={nativeReminders} inline />}
+                    <NativeReminders controller={nativeReminders} inline onDownloadApp={setDownloadPlatform} />}
                   <div className="block-list">
                     {blocks.map((block, index)=><PlanTask key={`${date}:${block.id}`} block={block} tourAnchor={index===0} onToggle={()=>{toggle(block); if(index===0 && spotlightStep===0) setSpotlightStep(1);}} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
                   </div>
@@ -1114,7 +1136,7 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                     )}
                   </div>
                 </section>
-                <NativeReminders controller={nativeReminders}/>
+                <NativeReminders controller={nativeReminders} onDownloadApp={setDownloadPlatform} />
                 <section className="settings-section">
                   <h2>
                     {user ? "Google account" : "Connect your Google account"}
@@ -1348,6 +1370,12 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
           </>
         )}
       </main>
+      {downloadPlatform && (
+        <PlannerDownloadModal
+          platform={downloadPlatform}
+          onClose={() => setDownloadPlatform(null)}
+        />
+      )}
       {spotlightStep >= 0 && (
         <SpotlightTour
           stepIndex={spotlightStep}

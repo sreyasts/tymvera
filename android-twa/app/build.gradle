@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-def appVersion = '3.3.5'
+def appVersion = '3.3.6'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 if (versionParts.size() != 3 || versionParts.any { it < 0 || it > 999 }) throw new GradleException('Use a three-part app version with values from 0 to 999.')
 def appVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
@@ -69,5 +69,5 @@ dependencies {
     testImplementation 'org.json:json:20240303'
 }
 
-tasks.register('copyPlannerAssets', Sync) { from '../../dist'; into 'build/planner-assets' }
+tasks.register('copyPlannerAssets', Sync) { from('../../dist') { exclude 'downloads/**' }; into 'build/planner-assets' }
 preBuild.dependsOn copyPlannerAssets

@@ -34,20 +34,58 @@ async function registration() {
   if (!result?.active) throw new Error('Notifications are not ready. Reload the app and try again.');
   return result;
 }
+export const WEB_REMINDER_PROMPTED_KEY = 'tymvera_web_reminders_prompted_v1';
+
+export function shouldPromptWebNotifications(supported, permission, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!supported || permission !== 'default') return false;
+  try {
+    return storage?.getItem(WEB_REMINDER_PROMPTED_KEY) !== 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function readReminderToggle(key, defaultValue = true, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  try {
+    const saved = storage?.getItem(key);
+    if (saved === null || saved === undefined) return defaultValue;
+    return saved === 'true';
+  } catch {
+    return defaultValue;
+  }
+}
+
 export function useWebReminders(plan,uid) {
   const key=`tymvera_web_reminders_${uid||'guest'}`;
   const supported=!hasNativeHost() && typeof Notification!=='undefined' && 'serviceWorker' in navigator && window.isSecureContext;
-  const [enabled,setEnabled]=useState(()=>{try{return localStorage.getItem(key)==='true';}catch{return false;}});
+  const [enabled,setEnabled]=useState(()=>readReminderToggle(key,true));
   const startsKey = `${key}:starts`;
-  const [includeStarts, setStarts] = useState(() => {
-    try { return localStorage.getItem(startsKey) === 'true'; } catch { return false; }
-  });
+  const [includeStarts, setStarts] = useState(() => readReminderToggle(startsKey, true));
   function setIncludeStarts(value) {
     try { localStorage.setItem(startsKey, String(value)); setStarts(value); }
     catch (e) { setError(e.message); }
   }
   const [permission,setPermission]=useState(supported?Notification.permission:'unsupported');
   const [error,setError]=useState(''),[testSent,setTestSent]=useState(false);
+  useEffect(() => {
+    if (!shouldPromptWebNotifications(supported, Notification.permission)) return;
+    try { localStorage.setItem(WEB_REMINDER_PROMPTED_KEY, 'true'); } catch {}
+    Promise.resolve()
+      .then(() => Notification.requestPermission())
+      .then((value) => {
+        const next = value || Notification.permission;
+        setPermission(next);
+        if (next === 'granted') {
+          try {
+            if (localStorage.getItem(key) === null) localStorage.setItem(key, 'true');
+            if (localStorage.getItem(startsKey) === null) localStorage.setItem(startsKey, 'true');
+          } catch {}
+        }
+      })
+      .catch(() => {
+        setPermission(Notification.permission);
+      });
+  }, [supported, key, startsKey]);
   useEffect(()=>{
     if (!supported || !plan || !enabled) return;
     let running=false;
@@ -69,6 +107,23 @@ export function useWebReminders(plan,uid) {
     window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);
     return()=>{clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
   },[supported,plan,enabled,key,includeStarts]);
+  async function requestPermission() {
+    try {
+      if (!supported) throw new Error('This browser does not support notifications. Use the Android app for reminders.');
+      try { localStorage.setItem(WEB_REMINDER_PROMPTED_KEY, 'true'); } catch {}
+      const value = await Notification.requestPermission();
+      setPermission(value);
+      if (value !== 'granted') throw new Error('Allow notifications for tymvera.web.app in your browser settings, then retry.');
+      await registration();
+      localStorage.setItem(key, 'true');
+      setEnabled(true);
+      setError('');
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  }
   async function toggle() {
     try {
       if(!supported)throw new Error('This browser does not support notifications. Use the Android app for reminders.');
@@ -88,5 +143,5 @@ export function useWebReminders(plan,uid) {
       setTestSent(true);setError('');
     }catch(e){setError(e.message);}
   }
-  return {supported,enabled,permission,error,testSent,toggle,test,includeStarts,setIncludeStarts};
+  return {supported,enabled,permission,error,testSent,toggle,requestPermission,test,includeStarts,setIncludeStarts};
 }

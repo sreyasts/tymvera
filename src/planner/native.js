@@ -18,6 +18,8 @@ export function nativeAppRecommendation(device = detectWebDevice()) {
   if (device === 'android') {
     return {
       device: 'android',
+      targetPlatform: 'android',
+      alternatePlatform: 'windows',
       title: 'Get TYMVERA for Android',
       cta: 'Download Android app (.apk)',
       url: ANDROID_RELEASES_URL,
@@ -30,6 +32,8 @@ export function nativeAppRecommendation(device = detectWebDevice()) {
   if (device === 'windows') {
     return {
       device: 'windows',
+      targetPlatform: 'windows',
+      alternatePlatform: 'android',
       title: 'Get TYMVERA for Windows',
       cta: 'Download Windows app (.exe)',
       url: WINDOWS_RELEASES_URL,
@@ -41,6 +45,8 @@ export function nativeAppRecommendation(device = detectWebDevice()) {
   }
   return {
     device: 'other',
+    targetPlatform: 'android',
+    alternatePlatform: 'windows',
     title: 'Get TYMVERA for Android or Windows',
     cta: 'Download Android app (.apk)',
     url: ANDROID_RELEASES_URL,

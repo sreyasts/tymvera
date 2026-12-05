@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { emptyPlan, validatePlan, blocksForDay } from "../src/planner/model";
+import { emptyPlan, validatePlan, blocksForDay, mergePlans } from "../src/planner/model";
 import {
   QUICK_ACTIVITIES,
   STARTER_BLOCKS,
@@ -68,5 +68,17 @@ describe("Personalized onboarding and spotlight tour", () => {
     expect(blocksForDay(plan, date)).toHaveLength(6);
     expect(blocksForDay(plan, "2026-12-07")).toHaveLength(6);
     expect(blocksForDay(plan, "2026-12-06")).toHaveLength(0);
+  });
+
+  it("suppresses onboarding while cloud is hydrating or when plan.onboarded is true", () => {
+    const empty = emptyPlan();
+    expect(shouldShowOnboarding(empty, "alice", false, true)).toBe(false);
+    expect(shouldShowOnboarding(empty, "alice", false, false)).toBe(true);
+
+    const onboarded = { ...emptyPlan(), onboarded: true };
+    expect(shouldShowOnboarding(onboarded, "alice", false, false)).toBe(false);
+    expect(mergePlans(emptyPlan(), onboarded).onboarded).toBe(true);
+    expect(mergePlans(onboarded, emptyPlan()).onboarded).toBe(true);
+    expect(mergePlans(emptyPlan(), emptyPlan()).onboarded).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import {
   detectWebDevice,
   nativeAppRecommendation,
 } from '../src/planner/native';
+import { APP_PACKAGE_INFO } from '../src/services/appDownloadEngine';
 
 describe('Web device detection & native app suggestion', () => {
   it('detects Android, Windows, and other platforms from userAgent', () => {
@@ -42,5 +43,12 @@ describe('Web device detection & native app suggestion', () => {
     expect(rec.alternateUrl).toBe(WINDOWS_RELEASES_URL);
     expect(rec.reason.toLowerCase()).toContain('android and windows');
     expect(rec.reason.toLowerCase()).toContain('notification');
+  });
+
+  it('serves Android and Windows packages directly from same-origin /downloads/', () => {
+    expect(APP_PACKAGE_INFO.android.primaryUrl).toBe('/downloads/TYMVERA-Android.bin');
+    expect(APP_PACKAGE_INFO.android.filename).toBe('TYMVERA.apk');
+    expect(APP_PACKAGE_INFO.windows.primaryUrl).toBe('/downloads/TYMVERA-Windows.bin');
+    expect(APP_PACKAGE_INFO.windows.filename).toBe('TYMVERA-Windows-Setup.exe');
   });
 });

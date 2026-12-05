@@ -24,14 +24,20 @@ public class MainActivity extends AppCompatActivity {
  private WebView web;private FirebaseAuth auth;private ValueCallback<Uri[]> fileResult;private final ExecutorService io=Executors.newSingleThreadExecutor(),updates=Executors.newSingleThreadExecutor();
  @SuppressLint("SetJavaScriptEnabled") @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
+  if(Build.VERSION.SDK_INT>=28){WindowManager.LayoutParams lp=getWindow().getAttributes();lp.layoutInDisplayCutoutMode=Build.VERSION.SDK_INT>=30?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;getWindow().setAttributes(lp);}
   getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
    @Override public void handleOnBackPressed(){handlePlannerBack();}
   });
   web=new WebView(this);
   boolean systemDark=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
-  web.setBackgroundColor(android.graphics.Color.parseColor(systemDark?"#181b19":"#f8f9f5"));
+  boolean dark=ReminderStore.prefs(this).contains("ui_dark")?ReminderStore.prefs(this).getBoolean("ui_dark",systemDark):systemDark;
+  web.setBackgroundColor(android.graphics.Color.parseColor(dark?"#181b19":"#f8f9f5"));
+  WindowInsetsControllerCompat initialBars=WindowCompat.getInsetsController(getWindow(),web);
+  if(initialBars!=null){initialBars.setAppearanceLightStatusBars(!dark);initialBars.setAppearanceLightNavigationBars(!dark);}
+  web.setOverScrollMode(View.OVER_SCROLL_NEVER);web.setVerticalScrollBarEnabled(false);web.setHorizontalScrollBarEnabled(false);
   setContentView(web);WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
-  ViewCompat.setOnApplyWindowInsetsListener(web,(v,insets)->{androidx.core.graphics.Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
+  ViewCompat.setOnApplyWindowInsetsListener(web,(v,insets)->{androidx.core.graphics.Insets bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout()|WindowInsetsCompat.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return WindowInsetsCompat.CONSUMED;});
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(true);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);web.getSettings().setSupportZoom(true);
   WebViewAssetLoader loader=new WebViewAssetLoader.Builder().addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
   web.addJavascriptInterface(new Bridge(),"NativeAndroid");
@@ -43,6 +49,10 @@ public class MainActivity extends AppCompatActivity {
   web.setDownloadListener((url,agent,disposition,mime,length)->{if(url.startsWith("blob:"))web.evaluateJavascript("fetch("+JSONObject.quote(url)+").then(r=>r.text()).then(text=>NativeAndroid.request('export','export',JSON.stringify({text})))",null);});
   String reminderDate=getIntent().getStringExtra("reminderDate");web.loadUrl("https://appassets.androidplatform.net/assets/index.html"+(reminderDate!=null&&reminderDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")?"?date="+reminderDate:""));
   io.execute(()->ReminderStore.channel(this));
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!ReminderStore.prefs(this).getBoolean("askedPermission",false)){
+   ReminderStore.prefs(this).edit().putBoolean("askedPermission",true).apply();
+   requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
+  }
  }
  private FirebaseAuth ensureAuth(){
   if(auth==null){
@@ -61,7 +71,8 @@ public class MainActivity extends AppCompatActivity {
     case "startUpdate":updates.execute(()->{try{Intent release=AppUpdater.openReleaseIntent(MainActivity.this);JSONObject status=AppUpdater.status(MainActivity.this);runOnUiThread(()->{if(isFinishing()||isDestroyed())return;try{startActivity(release);reply(id,status,null);}catch(Exception e){reply(id,null,"Android could not open the release page. Try again.");}});}catch(Exception e){reply(id,null,e.getMessage());}});break;
     case "signIn":signIn(id);break;
     case "signOut":ensureAuth().signOut();ReminderStore.prefs(MainActivity.this).edit().putBoolean("enabled",false).apply();ReminderStore.schedule(MainActivity.this);reply(id,true,null);break;
-    case "appearance":boolean dark=data.optBoolean("dark");web.setBackgroundColor(android.graphics.Color.parseColor(dark?"#171c19":"#f8f9f5"));WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),web);bars.setAppearanceLightStatusBars(!dark);bars.setAppearanceLightNavigationBars(!dark);reply(id,true,null);break;
+    case "appearance":boolean dark=data.optBoolean("dark");ReminderStore.prefs(MainActivity.this).edit().putBoolean("ui_dark",dark).apply();web.setBackgroundColor(android.graphics.Color.parseColor(dark?"#181b19":"#f8f9f5"));WindowInsetsControllerCompat bars=WindowCompat.getInsetsController(getWindow(),web);if(bars!=null){bars.setAppearanceLightStatusBars(!dark);bars.setAppearanceLightNavigationBars(!dark);}reply(id,true,null);break;
+    case "batterySettings":if(Build.VERSION.SDK_INT>=23){try{startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));}catch(Exception ignored){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored2){}}}reply(id,true,null);break;
     case "testReminder":ReminderStore.test(MainActivity.this);reply(id,true,null);break;
     case "status":reply(id,ReminderStore.status(MainActivity.this),null);break;
     case "saveReminders":JSONObject plan=data.getJSONObject("plan");io.execute(()->{ReminderStore.save(MainActivity.this,plan);try{reply(id,ReminderStore.status(MainActivity.this),null);}catch(Exception e){reply(id,null,"Unable to read reminder status");}});break;

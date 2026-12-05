@@ -141,6 +141,7 @@ export function mergePlans(a, b) {
     version: 3,
     resetAt: a.resetAt || 0,
     trackingStart: a.trackingStart || b.trackingStart,
+    ...(a.onboarded || b.onboarded ? { onboarded: true } : {}),
     routines: mergeRecords(a.routines, b.routines),
     days: { ...a.days },
     templates: mergeRecords(a.templates, b.templates),

@@ -101,6 +101,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
+  // Never intercept or cache large native app binary downloads
+  if (url.origin === self.location.origin && url.pathname.startsWith('/downloads/')) {
+    return;
+  }
+
   // 1. Navigation requests (HTML pages): Network-first with instant cache fallback
   if (request.mode === 'navigate') {
     event.respondWith(

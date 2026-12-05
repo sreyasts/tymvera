@@ -1,8 +1,24 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+
+function resolveNativeBinaries() {
+  const fromRoot = (rel) => fileURLToPath(new URL(rel, import.meta.url));
+  const androidCandidates = [
+    fromRoot("./public/downloads/TYMVERA-Android.apk"),
+    fromRoot("./android-twa/app/build/outputs/apk/release/app-release.apk"),
+  ];
+  const windowsCandidates = [
+    fromRoot("./windows-app/dist/TYMVERA-Windows-3.3.0-x64.exe"),
+    fromRoot("./public/downloads/TYMVERA-Windows.exe"),
+  ];
+  return {
+    "downloads/TYMVERA-Android.bin": androidCandidates.find((p) => existsSync(p)) || null,
+    "downloads/TYMVERA-Windows.bin": windowsCandidates.find((p) => existsSync(p)) || null,
+  };
+}
 
 export default defineConfig({
   base: "./",
@@ -29,12 +45,28 @@ export default defineConfig({
           }
         };
         emit(root);
+        for (const [fileName, sourcePath] of Object.entries(resolveNativeBinaries())) {
+          if (sourcePath) {
+            this.emitFile({
+              type: "asset",
+              fileName,
+              source: readFileSync(sourcePath),
+            });
+          }
+        }
       },
       configureServer(server) {
         // Static PWA files stay available in development; production emits only
         // current assets, excluding obsolete installers and runtime CSS tools.
         server.middlewares.use((req, res, next) => {
           const pathname = (req.url || "").split("?")[0];
+          const binaries = resolveNativeBinaries();
+          const binaryKey = pathname.replace(/^\//, "");
+          if (binaries[binaryKey]) {
+            res.setHeader("Content-Type", "application/octet-stream");
+            res.end(readFileSync(binaries[binaryKey]));
+            return;
+          }
           if (
             !/^\/(?:[\w.-]+\.(?:png|ico|json|txt|xml)|sw\.js)$/.test(pathname)
           )

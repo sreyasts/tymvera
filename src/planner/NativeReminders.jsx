@@ -37,7 +37,7 @@ export function useNativeReminders(plan,uid){
  return { status, error, action, web };
 }
 
-export default function NativeReminders({ controller, inline = false }) {
+export default function NativeReminders({ controller, inline = false, onDownloadApp }) {
  const { status, error, action, web } = controller;
  const native = hasNativeHost();
  const supported = native ? !!status : web.supported;
@@ -53,9 +53,15 @@ export default function NativeReminders({ controller, inline = false }) {
    return (
     <aside className="reminder-inline" aria-label="Task notifications">
      <p>{recommendation.inlineReason}</p>
-     <a className="secondary inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
-      {recommendation.cta}
-     </a>
+     {onDownloadApp ? (
+      <button type="button" className="secondary" onClick={() => onDownloadApp(recommendation.targetPlatform)}>
+       {recommendation.cta}
+      </button>
+     ) : (
+      <a className="secondary inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
+       {recommendation.cta}
+      </a>
+     )}
     </aside>
    );
   }
@@ -64,13 +70,25 @@ export default function NativeReminders({ controller, inline = false }) {
     <h2>Task notifications</h2>
     <p>{recommendation.reason}</p>
     <div className="button-row">
-     <a className="primary compact inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
-      {recommendation.cta}
-     </a>
-     {recommendation.alternateUrl && (
-      <a className="secondary inline-link" href={recommendation.alternateUrl} target="_blank" rel="noreferrer">
-       {recommendation.alternateLabel}
+     {onDownloadApp ? (
+      <button type="button" className="primary compact" onClick={() => onDownloadApp(recommendation.targetPlatform)}>
+       {recommendation.cta}
+      </button>
+     ) : (
+      <a className="primary compact inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
+       {recommendation.cta}
       </a>
+     )}
+     {recommendation.alternateUrl && (
+      onDownloadApp ? (
+       <button type="button" className="secondary" onClick={() => onDownloadApp(recommendation.alternatePlatform)}>
+        {recommendation.alternateLabel}
+       </button>
+      ) : (
+       <a className="secondary inline-link" href={recommendation.alternateUrl} target="_blank" rel="noreferrer">
+        {recommendation.alternateLabel}
+       </a>
+      )
      )}
     </div>
     <p className="fine-print">
@@ -83,8 +101,13 @@ export default function NativeReminders({ controller, inline = false }) {
  const setStarts = (value) => native ? action('setReminderStarts', { enabled: value }) : web.setIncludeStarts(value);
  const statusText = !supported
   ? native ? 'Checking Android…' : 'Notifications are unavailable in this browser.'
-  : !enabled ? 'Get a reminder when timed blocks end.'
-  : !granted ? 'Allow notifications in device settings.'
+  : !enabled ? 'Get reminders when timed blocks start and end.'
+  : !granted
+   ? native
+    ? 'Allow notifications in device settings.'
+    : web.permission === 'default'
+     ? 'Allow notifications to get reminders when timed blocks start and end.'
+     : 'Allow notifications for tymvera.web.app in your browser settings.'
   : native
    ? `${status.scheduled} upcoming reminders${status.exactAlarmAllowed ? ' scheduled.' : ' scheduled. Timing may vary.'}`
    : 'Reminders run while this page is open.';
@@ -93,13 +116,15 @@ export default function NativeReminders({ controller, inline = false }) {
   const precise = native && enabled && granted && !status.exactAlarmAllowed;
   if (!supported || (enabled && granted && !precise)) return null;
   return (
-   <aside className="reminder-inline" aria-label="End reminders">
+   <aside className="reminder-inline" aria-label="Task reminders">
     <p>{statusText}</p>
     {precise
      ? <button className="secondary" onClick={() => action('alarmSettings')}>Allow precise reminders</button>
-     : (!enabled || native) && <button className="secondary" onClick={enabled ? () => action('notificationSettings') : toggle}>
-       {enabled ? 'Notification settings' : 'Enable end reminders'}
-      </button>}
+     : !enabled
+      ? <button className="secondary" onClick={toggle}>Enable reminders</button>
+      : native
+       ? <button className="secondary" onClick={() => action('notificationSettings')}>Notification settings</button>
+       : web.permission === 'default' && <button className="secondary" onClick={web.requestPermission}>Allow notifications</button>}
     {notice && <p className="error-text" role="alert">{notice}</p>}
    </aside>
   );
@@ -112,10 +137,13 @@ export default function NativeReminders({ controller, inline = false }) {
    <p>{native ? 'Android can notify you with the screen off or the app closed.' : 'Use the Android app for reminders when the app is closed.'} Anytime blocks have no reminder.</p>
    <div className="button-row">
     <button className="secondary" disabled={!supported} onClick={toggle}>
-     {enabled ? 'Turn off reminders' : 'Enable end reminders'}
+     {enabled ? 'Turn off reminders' : 'Enable reminders'}
     </button>
-    {native && enabled && !granted && <button className="secondary" onClick={() => action('notificationSettings')}>Notification settings</button>}
+    {enabled && !granted && (native
+     ? <button className="secondary" onClick={() => action('notificationSettings')}>Notification settings</button>
+     : web.permission === 'default' && <button className="secondary" onClick={web.requestPermission}>Allow notifications</button>)}
     {native && enabled && granted && !status.exactAlarmAllowed && <button className="secondary" onClick={() => action('alarmSettings')}>Allow precise reminders</button>}
+    {native && enabled && status?.batteryOptimizationIgnored === false && <button className="secondary" onClick={() => action('batterySettings')}>Allow background battery</button>}
     {enabled && granted && <button className="text-button" onClick={async () => {
      if (native) setTestSent(await action('testReminder'));
      else await web.test();

@@ -36,35 +36,36 @@ export const APP_PACKAGE_INFO = {
     name: 'TYMVERA for Android',
     badge: 'Standalone Native App',
     filename: 'TYMVERA.apk',
-    primaryUrl: 'https://raw.githubusercontent.com/sreyasts/tymvera/master/public/downloads/TYMVERA-Android.apk',
-    fallbackUrl: '/downloads/TYMVERA-Android.zip',
-    sizeFormatted: '8.0 MB',
-    approxBytes: 7953433,
+    primaryUrl: '/downloads/TYMVERA-Android.bin',
+    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases/latest',
+    sizeFormatted: '5.0 MB',
+    approxBytes: 5279414,
     icon: 'android',
     accentColor: '#10b981',
     mimeType: 'application/vnd.android.package-archive',
     benefits: [
-      '100% Real Native App — Runs on its own process without Brave or Chrome',
-      'True Offline Engine — Instant 0ms startup, all assets bundled inside',
-      'Guaranteed Alarms — Native AlarmManager rings at the exact second even in Doze sleep',
-      'System Overlay — Floating Picture-in-Picture over all your phone’s apps'
+      'Only the native Android app can send task notifications',
+      'True Offline Engine — Instant startup with all assets bundled',
+      'Guaranteed Alarms — Native AlarmManager rings even when closed or screen off',
+      'Your plan and Google account sync stay identical to tymvera.web.app'
     ]
   },
   windows: {
     name: 'TYMVERA for Windows',
     badge: 'Standalone Desktop App',
-    filename: 'TYMVERA.exe',
-    primaryUrl: 'https://raw.githubusercontent.com/sreyasts/tymvera/master/public/downloads/TYMVERA-Windows.exe',
-    fallbackUrl: '/downloads/TYMVERA-Windows.zip',
-    sizeFormatted: '80 KB',
-    approxBytes: 80808,
+    filename: 'TYMVERA-Windows-Setup.exe',
+    primaryUrl: '/downloads/TYMVERA-Windows.bin',
+    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases',
+    sizeFormatted: '91.1 MB',
+    approxBytes: 95559324,
     icon: 'desktop_windows',
     accentColor: '#3b82f6',
+    mimeType: 'application/vnd.microsoft.portable-executable',
     benefits: [
-      'Standalone Desktop Process — Pin to Taskbar & Start Menu',
-      'System Tray Persistence — Keeps routines and alarms running in background',
-      'Hardware PiP Widget — Stays always-on-top over work & game windows',
-      'Zero virus warnings with verified manifest & Authenticode signature'
+      'Only the native Windows app can send task notifications',
+      'System Tray Persistence — Keeps scheduled reminders active when closed',
+      'Native Windows Toast Notifications & Startup Launch option',
+      'Your plan and Google account sync stay identical to tymvera.web.app'
     ]
   }
 };
@@ -125,9 +126,8 @@ export async function downloadPackageWithProgress(platform, onProgress) {
     onProgress({ percent: 100, receivedBytes, totalBytes, status: 'complete' });
     return { success: true };
   } catch (err) {
-    console.warn('[AppDownloadEngine] Streaming fetch failed, executing browser fallback:', err);
-    // Direct safe fallback without leaving the current app tab
-    triggerDirectDownloadFallback(targetUrl, pkg.filename);
+    console.warn('[AppDownloadEngine] Streaming fetch failed, executing fallback:', err);
+    triggerDirectDownloadFallback(pkg.fallbackUrl || targetUrl, pkg.filename);
     onProgress({ percent: 100, receivedBytes: approxTotal, totalBytes: approxTotal, status: 'complete' });
     return { success: true, fallback: true };
   }

@@ -119,6 +119,7 @@ export async function watchPlan(uid, callback, onError) {
           plan.legacyMigrationVersion = s.data().legacyMigrationVersion || 0;
           plan.resetAt = s.data().resetAt || 0;
           if (s.data().trackingStart) plan.trackingStart = s.data().trackingStart;
+          if (s.data().onboarded === true) plan.onboarded = true;
         }
         if (s.id === "routines") plan.routines = s.data().records || {};
         if (s.id === "templates") plan.templates = s.data().records || {};
@@ -147,6 +148,7 @@ export async function readPlan(uid) {
       plan.legacyMigrationVersion = s.data().legacyMigrationVersion || 0;
           plan.resetAt = s.data().resetAt || 0;
           if (s.data().trackingStart) plan.trackingStart = s.data().trackingStart;
+          if (s.data().onboarded === true) plan.onboarded = true;
     }
     if (s.id === "routines") plan.routines = s.data().records || {};
     if (s.id === "templates") plan.templates = s.data().records || {};
@@ -220,18 +222,25 @@ export async function pushPlan(uid, plan, previous = emptyPlan()) {
   }
   // A partially interrupted migration must continue reading the legacy source
   // on the next device/session. Mark complete only after every record succeeds.
-  if (!previous.migrationComplete || previous.legacyMigrationVersion < LEGACY_MIGRATION_VERSION) {
+  if (
+    !previous.migrationComplete ||
+    previous.legacyMigrationVersion < LEGACY_MIGRATION_VERSION ||
+    (plan.onboarded && !previous.onboarded)
+  ) {
     const meta = doc(db, "users", uid, "planner_v3", "meta");
     await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(meta);
+      const data = existing.data() || {};
       if (
-        !existing.data()?.migrationComplete ||
-        (existing.data()?.legacyMigrationVersion || 0) < LEGACY_MIGRATION_VERSION
+        !data.migrationComplete ||
+        (data.legacyMigrationVersion || 0) < LEGACY_MIGRATION_VERSION ||
+        (plan.onboarded && !data.onboarded)
       )
         transaction.set(meta, {
-          ...(existing.data() || {}),
+          ...data,
           migrationComplete: true,
           legacyMigrationVersion: LEGACY_MIGRATION_VERSION,
+          ...(plan.onboarded || data.onboarded ? { onboarded: true } : {}),
         });
     });
   }
