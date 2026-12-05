@@ -30,6 +30,7 @@ import {useAppBack,useBackLayer} from './navigation';
 import {hasNativeHost,nativeRequest} from './native';
 import NativeReminders,{useNativeReminders} from './NativeReminders';
 import NativeUpdates,{useNativeUpdates,UpdateNotice} from './NativeUpdates';
+import OnboardingGuide, { onboardingKey, shouldShowOnboarding, SpotlightTour, TOUR_STEPS } from './OnboardingGuide';
 import {
   PERIODS,
   progressSeries,
@@ -191,6 +192,18 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
   const [progressMetric, setProgressMetric] = useState("completion");
   const [historyLimit, setHistoryLimit] = useState(31);
   const [manageVersions, setManageVersions] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [spotlightStep, setSpotlightStep] = useState(-1);
+  const showOnboarding = tourOpen || shouldShowOnboarding(plan, user?.uid, onboardingDismissed);
+  function finishOnboarding() {
+    try {
+      localStorage.setItem(onboardingKey(user?.uid), "true");
+    } catch {}
+    setOnboardingDismissed(true);
+    setTourOpen(false);
+    setTab("today");
+  }
   const backToPreviousPage=useAppBack({tab,date,manageVersions},previous=>{
     setTab(previous.tab);setDate(previous.date);setManageVersions(previous.manageVersions);setEditor(null);
   });
@@ -243,6 +256,17 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
     } catch {}
     return () => media.removeEventListener("change", apply);
   }, [theme]);
+  useEffect(() => {
+    const onNavigate = (event) => {
+      const target = event?.detail?.date;
+      setTab("today");
+      setEditor(null);
+      setManageVersions(false);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(target || "")) setDate(target);
+    };
+    window.addEventListener("native-navigate", onNavigate);
+    return () => window.removeEventListener("native-navigate", onNavigate);
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => {
       if (date === today && dateKey() !== today) setDate(dateKey());
@@ -495,6 +519,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
         ].map(([id, icon, label]) => (
           <button
             key={id}
+            data-tour={id === "progress" ? "progress-tab" : id === "account" ? "account-tab" : undefined}
             aria-current={tab === id ? "page" : undefined}
             className={tab === id ? "active" : ""}
             onClick={() => {
@@ -554,6 +579,21 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
           <>
             {tab === "today" && (
               <>
+                {showOnboarding && (
+                  <OnboardingGuide
+                    user={user}
+                    login={login}
+                    busy={busy}
+                    authError={authError}
+                    change={change}
+                    nativeReminders={nativeReminders}
+                    onComplete={finishOnboarding}
+                    onStartTour={() => {
+                      setTab("today");
+                      setSpotlightStep(0);
+                    }}
+                  />
+                )}
                 <div className="page-heading">
                   <div>
                     <h1>
@@ -697,7 +737,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       onDelete={removeBlock}
                     />
                   )}
-                  {!blocks.length && !editor && (
+                  {!blocks.length && !editor && !showOnboarding && (
                     <div className="empty-state">
                       <div className="empty-mark">
                         <Icon name="calendar" size={30} />
@@ -720,7 +760,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     </div>
                   )}
                   <div className="block-list">
-                    {blocks.map(block=><PlanTask key={`${date}:${block.id}`} block={block} onToggle={()=>toggle(block)} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
+                    {blocks.map((block, index)=><PlanTask key={`${date}:${block.id}`} block={block} tourAnchor={index===0} onToggle={()=>{toggle(block); if(index===0 && spotlightStep===0) setSpotlightStep(1);}} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
                   </div>
                   {blocks.length > 0 && (
                     <button
@@ -1189,6 +1229,34 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     ))}
                 </section>
                 <section className="settings-section">
+                  <h2>Guided setup &amp; tour</h2>
+                  <p>
+                    Build a personalized schedule, configure reminders, or take the 20-second interactive click tour.
+                  </p>
+                  <div className="button-row">
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        setTourOpen(true);
+                        setTab("today");
+                      }}
+                    >
+                      Open guided setup
+                    </button>
+                    {blocks.length > 0 && (
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setTab("today");
+                          setSpotlightStep(0);
+                        }}
+                      >
+                        Start click tour
+                      </button>
+                    )}
+                  </div>
+                </section>
+                <section className="settings-section">
                   <h2>Your data</h2>
                   <p>
                     Keep an independent backup. Import merges records and
@@ -1244,6 +1312,15 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
       <footer className="app-footer">
         A little structure. More room to live.
       </footer>
+      {spotlightStep >= 0 && (
+        <SpotlightTour
+          stepIndex={spotlightStep}
+          onNext={() =>
+            setSpotlightStep((s) => (s + 1 >= TOUR_STEPS.length ? -1 : s + 1))
+          }
+          onClose={() => setSpotlightStep(-1)}
+        />
+      )}
       {message && (
         <div className="toast" role="status">
           <span>{message.text}</span>
@@ -1267,7 +1344,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
 }
 
 const durationLabel = minutes => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? ` ${minutes % 60}m` : ''}`.trim() || '0m';
-function PlanTask({block, overnight=false, onToggle, onEdit, onLog}) {
+function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, onLog}) {
   const [open,setOpen]=useState(false);
   useBackLayer(open,()=>setOpen(false));
   const [hours,setHours]=useState(0),[minutes,setMinutes]=useState(0),[error,setError]=useState('');
@@ -1283,16 +1360,16 @@ function PlanTask({block, overnight=false, onToggle, onEdit, onLog}) {
   const status=completionFraction(block)>1 ? `${Math.round(completionFraction(block)*100)}% of planned time` : block.completed ? 'Fully completed' : logged ? `${Math.round(completionFraction(block)*100)}% of planned time` : '';
   return <div className="block-entry">
     <article className={`block-row ${block.completed ? 'is-complete' : ''}`}>
-      <button className="completion-button" role="checkbox" aria-checked={!!block.completed} aria-label={`${block.completed ? 'Undo completion of' : 'Complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed && <Icon name="check" size={23}/>}</button>
+      <button data-tour={tourAnchor ? 'first-complete' : undefined} className="completion-button" role="checkbox" aria-checked={!!block.completed} aria-label={`${block.completed ? 'Undo completion of' : 'Complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed && <Icon name="check" size={23}/>}</button>
       <div className="task-details">
         <button className="block-content" onClick={onToggle} aria-pressed={!!block.completed} aria-label={`${block.completed ? 'Undo completion of task' : 'Fully complete task'} ${block.name}${overnight?' from last night':''}`}>
           <span className="block-name">{block.name}</span>
           <span className="block-meta">{timeLabel(block.start)}{end ? ` – ${timeLabel(end.time)}${overnight?' · started yesterday':end.nextDay?' next day':''}` : ` · ${durationLabel(block.duration)}`} · {WEIGHTS.find(([value])=>value===taskWeight(block))?.[1]} priority</span>
         </button>
         {status && <p className="task-status">{durationLabel(logged)} / {durationLabel(block.duration)} · {status}</p>}
-        <div className="task-actions"><button className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button><button className="text-button" aria-label={`${block.completed?'Undo':'Fully complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed?'Undo':'Fully completed'}</button></div>
+        <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button><button className="text-button" aria-label={`${block.completed?'Undo':'Fully complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed?'Undo':'Fully completed'}</button></div>
       </div>
-      {onEdit && <button className="edit-button" aria-label={`Edit block ${block.name}`} onClick={onEdit}><Icon name="edit" size={18}/></button>}
+      {onEdit && <button data-tour={tourAnchor ? 'first-edit' : undefined} className="edit-button" aria-label={`Edit block ${block.name}`} onClick={onEdit}><Icon name="edit" size={18}/></button>}
     </article>
     {open && <form className="time-entry" aria-label={`Time for ${block.name}`} onSubmit={e=>{e.preventDefault();save(Number(hours)*60+Number(minutes));}}>
       <p>How much time did you spend? <span className="fine-print">Planned: {durationLabel(block.duration)}</span></p>

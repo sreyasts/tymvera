@@ -1,0 +1,66 @@
+{
+  "name": "tymvera-windows",
+  "version": "3.3.0",
+  "description": "TYMVERA native Windows desktop app with offline-first storage, system tray persistence, and native Windows toast notifications.",
+  "author": "Sreyas T S",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "prepare:web": "node scripts/prepare-web.js",
+    "start": "npm run prepare:web && electron .",
+    "start:raw": "electron .",
+    "pack": "npm run prepare:web && electron-builder --dir",
+    "dist": "npm run prepare:web && electron-builder --win"
+  },
+  "build": {
+    "appId": "app.web.tymvera.desktop",
+    "productName": "TYMVERA",
+    "copyright": "Copyright © 2026 TYMVERA",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "web-dist/**/*",
+      "build-assets/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "build-assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build-assets/icon.ico",
+      "artifactName": "TYMVERA-Windows-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TYMVERA"
+    },
+    "portable": {
+      "artifactName": "TYMVERA-Windows-Portable-${version}-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  }
+}

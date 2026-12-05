@@ -68,7 +68,7 @@
   </script>
   <!-- PWA Offline Service Worker Registration -->
   <script>
-    if ('serviceWorker' in navigator && !window.NativeAndroid) {
+    if ('serviceWorker' in navigator && !window.NativeAndroid && !window.NativeWindows) {
       window.addEventListener('load', function() {
         navigator.serviceWorker.register('/sw.js', { scope: '/' })
           .then(function(reg) {
