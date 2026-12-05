@@ -68,6 +68,7 @@ export function useWebReminders(plan,uid) {
   const [permission,setPermission]=useState(supported?Notification.permission:'unsupported');
   const [error,setError]=useState(''),[testSent,setTestSent]=useState(false);
   useEffect(() => {
+    if (!supported || typeof Notification === 'undefined') return;
     if (!shouldPromptWebNotifications(supported, Notification.permission)) return;
     try { localStorage.setItem(WEB_REMINDER_PROMPTED_KEY, 'true'); } catch {}
     Promise.resolve()
@@ -137,7 +138,7 @@ export function useWebReminders(plan,uid) {
   }
   async function test() {
     try {
-      if(Notification.permission!=='granted')throw new Error('Enable web reminders first.');
+      if(!supported || typeof Notification === 'undefined' || Notification.permission!=='granted')throw new Error('Enable web reminders first.');
       const reg=await registration();
       await reg.showNotification('TYMVERA · Test reminder',{...webNotificationOptions({id:'test',date:dateKey(),end:true}),body:'Your web notifications are working. The system controls their light or dark appearance.'});
       setTestSent(true);setError('');
