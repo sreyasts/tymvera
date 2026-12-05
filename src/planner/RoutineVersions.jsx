@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { blocksForDay, newId, stamp, saveRoutineVersion, WEIGHTS, taskWeight, renameTask, blockEnd } from "./model";
+import { blocksForDay, newId, stamp, saveRoutineVersion, WEIGHTS, taskWeight, renameTask, blockEnd, selectDayVersion, visibleRoutineVersions, automaticTemplate, dateKey } from "./model";
 import { taskNames } from "./progress";
 import {useBackLayer} from './navigation';
 
@@ -9,35 +9,27 @@ export default function RoutineVersions({
   date,
   onBack,
   onApply,
+  onCreated,
 }) {
-  const [draft, setDraft] = useState(null),
-    [error, setError] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState("");
+  const [openBlocks, setOpenBlocks] = useState({});
   const names = taskNames(plan);
-  useBackLayer(!!draft,()=>setDraft(null));
-  function start(copy) {
-    setDraft({
-      id: newId(),
-      name: "",
-      autoDays: [],
-      blocks: copy
-        ? blocksForDay(plan, date).map((b) => ({
-            id: newId(),
-            name: b.name,
-            start: b.start,
-            duration: b.duration,
-            weight: taskWeight(b),
-            updatedAt: stamp(),
-          }))
-        : [],
-      updatedAt: stamp(),
-      deleted: false,
-    });
+  const versions = visibleRoutineVersions(plan);
+  const activeId = plan.dayModes?.[date]?.templateId || automaticTemplate(plan, date)?.id;
+  const creating = draft && !plan.templates?.[draft.id];
+  const targetDate = date < dateKey() ? dateKey() : date;
+  useBackLayer(!!draft, () => setDraft(null));
+
+  function start(source) {
+    setDraft(createDraft(source, plan, date));
     setError("");
   }
+
   function save(event) {
     event.preventDefault();
-    if (!draft.name.trim() || !draft.blocks.length) {
-      setError("Name this version and add at least one block.");
+    if (!draft.name.trim() || draft.blocks.some((block) => !block.name.trim())) {
+      setError("Enter a name for the version and each block.");
       return;
     }
     const record = {
@@ -62,9 +54,11 @@ export default function RoutineVersions({
           saved={...saved,blocks:saved.blocks.map(row=>row.name.trim().toLowerCase()===previous.name.trim().toLowerCase()?{...row,name:b.name}:row)};
         }
       }
-      return saveRoutineVersion(next,saved);
+      next = saveRoutineVersion(next, saved);
+      return creating ? selectDayVersion(next, targetDate, saved.id) : next;
     });
     setDraft(null);
+    if (creating) onCreated(record.name, targetDate);
   }
   function editBlock(id, values) {
     setDraft((d) => ({
@@ -75,42 +69,37 @@ export default function RoutineVersions({
   return (
     <>
       <button className="text-button" onClick={onBack}>
-        Back to Account
+        Back
       </button>
       <div className="page-heading">
         <div>
-          <h1>Day presets</h1>
-          <p>Automatic days, with room for real life.</p>
+          <h1>Version controls</h1>
+          <p>Save alternate timetables and switch between them from Your plan.</p>
         </div>
       </div>
-      <p className="fine-print">
-        Assign days to each preset for automatic switching at midnight. The most recently saved preset wins if days overlap. Today’s selector overrides one date only; tomorrow returns to automatic. Completed work stays recorded.
-      </p>
       {!draft && (
         <>
           <div className="button-row">
-            <button className="primary" onClick={() => start(true)}>
-              Save this day as a version
+            <button className="primary" onClick={() => start("copy")}>
+              Copy this timetable
             </button>
-            <button className="secondary" onClick={() => start(false)}>
-              Create empty version
+            <button className="text-button" onClick={() => start("blank")}>
+              Start blank
             </button>
           </div>
           <div className="version-list">
-            {Object.values(plan.templates || {})
-              .filter((t) => !t.deleted)
-              .map((t) => (
+            {versions.map((t) => (
                 <section className="settings-section" key={t.id}>
-                  <h2>{t.name}</h2>
+                  <div className="version-title"><h2>{t.name}</h2>{activeId === t.id && <span>In use</span>}</div>
                   <p>
                     {(t.autoDays || []).map(d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d]).join(", ") || "Manual only"} · {t.blocks.length} blocks ·{" "}
                     {t.blocks.reduce((sum, b) => sum + b.duration, 0)} planned
                     minutes
                   </p>
                   <div className="button-row">
-                    <button className="secondary" onClick={() => onApply(t.id)}>
+                    {activeId !== t.id && <button className="secondary" onClick={() => onApply(t.id)}>
                       Use for selected day
-                    </button>
+                    </button>}
                     <button
                       className="secondary"
                       onClick={() => {
@@ -138,7 +127,8 @@ export default function RoutineVersions({
         </>
       )}
       {draft && (
-        <form className="block-editor" onSubmit={save}>
+        <form className="block-editor version-editor" onSubmit={save}>
+          {creating && date !== targetDate && <p className="fine-print">This version uses the day you were viewing and applies to today.</p>}
           <label>
             Version name
             <input
@@ -149,9 +139,15 @@ export default function RoutineVersions({
               placeholder="Class day, half-day class…"
             />
           </label>
-          <fieldset><legend>Use automatically on</legend><div className="repeat-days">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day,i)=><button key={day} type="button" aria-pressed={(draft.autoDays||[]).includes(i)} className={(draft.autoDays||[]).includes(i)?"active":""} onClick={()=>setDraft({...draft,autoDays:(draft.autoDays||[]).includes(i)?draft.autoDays.filter(d=>d!==i):[...(draft.autoDays||[]),i]})}>{day}</button>)}</div><p className="fine-print">Leave all days off for a manual preset. Past schedules and progress stay intact.</p></fieldset>
+          <fieldset><legend>Use automatically on</legend><div className="repeat-days">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day,i)=><button key={day} type="button" aria-pressed={(draft.autoDays||[]).includes(i)} className={(draft.autoDays||[]).includes(i)?"active":""} onClick={()=>setDraft({...draft,autoDays:(draft.autoDays||[]).includes(i)?draft.autoDays.filter(d=>d!==i):[...(draft.autoDays||[]),i]})}>{day}</button>)}</div><p className="fine-print">Choose days to reuse this timetable. Leave them clear to switch manually. If versions share a day, the last saved version runs.</p></fieldset>
           {draft.blocks.map((b, i) => (
-            <div className="version-block" key={b.id}>
+            <details className="version-block" key={b.id} open={!!openBlocks[b.id]}
+              onToggle={(event) => {
+                const open = event.currentTarget.open;
+                setOpenBlocks((previous) => !!previous[b.id] === open ? previous : { ...previous, [b.id]: open });
+              }}
+              onInvalid={(event) => { event.currentTarget.open = true; }}>
+              <summary><strong>{b.name || "New block"}</strong><span>{b.start || "Anytime"} · {b.duration || 0} min</span></summary>
               <label>
                 Task
                 <input
@@ -200,7 +196,7 @@ export default function RoutineVersions({
               >
                 Remove block
               </button>
-            </div>
+            </details>
           ))}
           <datalist id="version-task-names">
             {names.map(([key, name]) => (
@@ -210,22 +206,11 @@ export default function RoutineVersions({
           <button
             className="secondary"
             type="button"
-            onClick={() =>
-              setDraft({
-                ...draft,
-                blocks: [
-                  ...draft.blocks,
-                  {
-                    id: newId(),
-                    name: "",
-                    start: "",
-                    duration: 30,
-                    weight: 2,
-                    updatedAt: stamp(),
-                  },
-                ],
-              })
-            }
+            onClick={() => {
+              const block = { id: newId(), name: "", start: "", duration: 30, weight: 2, updatedAt: stamp() };
+              setOpenBlocks((previous) => ({ ...previous, [block.id]: true }));
+              setDraft((previous) => ({ ...previous, blocks: [...previous.blocks, block] }));
+            }}
           >
             Add block to version
           </button>
@@ -236,7 +221,7 @@ export default function RoutineVersions({
           )}
           <div className="editor-actions">
             <button className="primary" type="submit">
-              Save version
+              {creating ? "Save and use version" : "Save changes"}
             </button>
             <button
               className="secondary"
@@ -250,4 +235,25 @@ export default function RoutineVersions({
       )}
     </>
   );
+}
+
+
+function createDraft(source, plan, date) {
+  const updatedAt = stamp();
+  const blocks = source === "copy"
+    ? blocksForDay(plan, date).map((block) => ({
+        // Keep the ID of logged work so the active copy shows the existing record once.
+        id: block.completed || block.actualMinutes > 0 ? block.id : newId(),
+        name: block.name, start: block.start, duration: block.duration,
+        weight: taskWeight(block), updatedAt,
+      }))
+    : [];
+  return {
+    id: newId(),
+    name: "",
+    autoDays: [],
+    blocks,
+    updatedAt,
+    deleted: false,
+  };
 }

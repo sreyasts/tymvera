@@ -21,7 +21,7 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
   waitFor(web,"typeof window.__tymveraHandleBack==='function'&&!!document.querySelector('nav button')");
   js(web,"[...document.querySelectorAll('nav button')].find(b=>b.textContent.trim()==='Progress').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('progress')");
   js(web,"[...document.querySelectorAll('nav button')].find(b=>b.textContent.trim()==='Account').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('Your space')");
-  js(web,"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Manage day presets').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('Day presets')");
+  js(web,"[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Manage versions').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('Version controls')");
   back(activity,web,"Your space");back(activity,web,"progress");back(activity,web,"Today");
   check("false".equals(js(web,"window.__tymveraHandleBack()")),"Root Back should allow leaving only after page history is exhausted");
  }
@@ -81,18 +81,28 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
    checkLogo(c,refreshed,"Existing card retained its old logo");
    String date=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());
    String missed=date+":smoke-missed";long now=System.currentTimeMillis();
-   ReminderStore.prefs(c).edit().remove("done:"+missed).putBoolean("enabled",true).putString("plan","{}").putLong("updated",now-600000).putString("scheduled_rows",new JSONArray().put(new JSONObject().put("id",missed).put("name","Missed smoke block").put("time",now-300000)).toString()).apply();
+   ReminderStore.prefs(c).edit().remove("done:"+missed).putBoolean("enabled",true).putString("plan","{}").putLong("updated",now-600000).putString("scheduled_rows",new JSONArray().put(new JSONObject().put("id",missed).put("name","Missed smoke block").put("end",true).put("time",now-300000)).toString()).apply();
    ReminderStore.schedule(c);
-   check(find(c,923402)!=null,"Missing recent missed-reminder summary");
+   check(awaitNotification(c,923402,false)!=null,"Missing recent missed-reminder summary");
    check(ReminderStore.prefs(c).getBoolean("done:"+missed,false),"Missed reminder receipt not saved");
    check(ReminderStore.exact(c),"Allow exact alarms for this emulator test");
-   id=date+":smoke-background";c.getSystemService(NotificationManager.class).cancel(id.hashCode());ReminderStore.prefs(c).edit().remove("done:"+id).apply();long time=System.currentTimeMillis()+20000;
-   c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,ReminderStore.alarm(c,id,"Background smoke block",time));
-   Bundle waiting=new Bundle();waiting.putString("stream","Waiting for real background alarm; device may enter idle now.\n");sendStatus(1,waiting);
+   long time=((System.currentTimeMillis()+20000+59999)/60000)*60000;
+   Date starts=new Date(time-60000);
+   String startDate=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(starts);
+   String start=new SimpleDateFormat("HH:mm",Locale.US).format(starts);
+   id=startDate+":end:smoke-background";
+   c.getSystemService(NotificationManager.class).cancel(id.hashCode());
+   ReminderStore.prefs(c).edit().remove("done:"+id).putBoolean("includeStarts",false).apply();
+   JSONObject block=new JSONObject().put("id","smoke-background").put("name","Background smoke block").put("start",start).put("duration",1);
+   ReminderStore.save(c,new JSONObject().put("days",new JSONObject().put(startDate,new JSONObject().put("smoke-background",block))));
+   check(ReminderStore.status(c).getInt("scheduled")==1,"Expected exactly one scheduled end alarm");
+   Bundle waiting=new Bundle();waiting.putString("stream","Waiting for the scheduled block end with the app closed.\n");sendStatus(1,waiting);
    long deadline=time+25000;while(System.currentTimeMillis()<deadline&&find(c,id.hashCode())==null)Thread.sleep(500);
-   check(find(c,id.hashCode())!=null,"Background exact alarm did not post a notification");
+   Notification ended=find(c,id.hashCode());
+   check(ended!=null,"Background end alarm did not post a notification");
+   check(ended.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("has ended"),"End notification uses the wrong message");
    check(ReminderStore.prefs(c).getBoolean("done:"+id,false),"Background alarm delivery receipt missing");
-   result.putString("stream","PASS current full-colour card logo, old-card refresh, app icon/accent, tap action, missed-reminder summary and real background exact-alarm delivery.\n");
+   result.putString("stream","PASS current full-colour card logo, old-card refresh, app icon/accent, tap action, missed-reminder summary and real background task-end alarm delivery.\n");
   }catch(Throwable e){result.putString("stream","FAIL "+e+"\n");code=Activity.RESULT_CANCELED;}
   finally{
    if(!id.isEmpty())c.getSystemService(AlarmManager.class).cancel(ReminderStore.alarm(c,id,"",0));

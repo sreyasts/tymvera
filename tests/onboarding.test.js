@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { emptyPlan, validatePlan, blocksForDay } from "../src/planner/model";
 import {
   QUICK_ACTIVITIES,
+  STARTER_BLOCKS,
   TOUR_STEPS,
-  buildPersonalizedRoutines,
+  buildStarterVersion,
   suggestNextStartTime,
   isPlanEmpty,
   onboardingKey,
@@ -30,7 +31,7 @@ describe("Personalized onboarding and spotlight tour", () => {
     expect(shouldShowOnboarding(empty, "alice", false)).toBe(false);
     expect(shouldShowOnboarding(empty, "bob", false)).toBe(true);
 
-    const populated = buildPersonalizedRoutines(
+    const populated = buildStarterVersion(
       emptyPlan(),
       [{ name: "Math", start: "08:00", duration: 60, weight: 4 }],
       [1, 2, 3, 4, 5],
@@ -48,7 +49,7 @@ describe("Personalized onboarding and spotlight tour", () => {
     expect(secondStart).toBe("08:45");
 
     const second = { name: "Coding", start: secondStart, duration: 60, weight: 3 };
-    const next = buildPersonalizedRoutines(emptyPlan(), [first, second], [0, 1, 2, 3, 4, 5, 6], "2026-12-04");
+    const next = buildStarterVersion(emptyPlan(), [first, second], [0, 1, 2, 3, 4, 5, 6], "2026-12-04");
     expect(validatePlan(next)).toBe(next);
 
     const blocks = blocksForDay(next, "2026-12-04");
@@ -57,5 +58,15 @@ describe("Personalized onboarding and spotlight tour", () => {
       ["Coding", "08:45", 60],
     ]);
     expect(TOUR_STEPS.length).toBe(4);
+  });
+  it("activates an editable full-day starter as a reusable version", () => {
+    const date = "2026-12-05";
+    const example = STARTER_BLOCKS.map(([start, name, duration, weight]) => ({start, name, duration, weight}));
+    const plan = buildStarterVersion(emptyPlan(), example, [1, 2, 3, 4, 5], date);
+    const versionId = plan.dayModes[date].templateId;
+    expect(plan.templates[versionId]).toMatchObject({name:"Weekday",autoDays:[1,2,3,4,5]});
+    expect(blocksForDay(plan, date)).toHaveLength(6);
+    expect(blocksForDay(plan, "2026-12-07")).toHaveLength(6);
+    expect(blocksForDay(plan, "2026-12-06")).toHaveLength(0);
   });
 });

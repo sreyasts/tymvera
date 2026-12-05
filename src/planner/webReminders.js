@@ -1,18 +1,33 @@
 import {useEffect,useState} from 'react';
-import {blocksForDay,dateKey} from './model';
+import {blockEnd,blocksForDay,dateKey,shiftDate} from './model';
 import {hasNativeHost} from './native';
 
-export function dueWebReminders(plan, now = new Date()) {
-  const date=dateKey(now);
-  return blocksForDay(plan,date).filter(b=>b.start && !b.completed).map(b=>{
-    const time=new Date(`${date}T${b.start}:00`).getTime();
-    return {id:`${plan.resetAt||0}:${date}:${b.id}:${b.start}`,date,name:b.name,time,start:b.start,duration:b.duration};
-  }).filter(row=>now.getTime()>=row.time && now.getTime()-row.time<=30*60000);
+export function dueWebReminders(plan, now = new Date(), includeStarts = false) {
+  const today = dateKey(now);
+  return [shiftDate(today, -1), today].flatMap((date) =>
+    blocksForDay(plan, date).filter((block) => block.start && !block.completed).flatMap((block) => {
+      const end = blockEnd(block);
+      const endDate = end.nextDay ? shiftDate(date, 1) : date;
+      const id = `${plan.resetAt || 0}:${date}:${block.id}:${block.start}`;
+      const result = [{
+        id: `${id}:end`, date, name: block.name, end: true,
+        time: new Date(`${endDate}T${end.time}:00`).getTime(),
+      }];
+      if (includeStarts) result.push({
+        id, date, name: block.name, end: false,
+        time: new Date(`${date}T${block.start}:00`).getTime(),
+      });
+      return result;
+    }),
+  ).filter(({ time }) => now.getTime() >= time && now.getTime() - time <= 30 * 60000);
 }
 export function webNotificationOptions(row) {
-  return {body:`${row.start} · ${row.duration} planned minutes. Open your plan to log time.`,
+  return {
+    body: row.end ? 'Your planned block has ended. Open your plan to mark it done or log time.'
+      : 'Your planned block starts now. Open your plan to log time.',
     icon:'/notification-logo.png?v=5',badge:'/notification-badge.png',tag:`tymvera:${row.id}`,
-    renotify:false,data:{date:row.date},actions:[{action:'open',title:'Open plan'}]};
+    renotify:false,data:{date:row.date},actions:[{action:'open',title:'Open plan'}],
+  };
 }
 async function registration() {
   const result=await navigator.serviceWorker.getRegistration();
@@ -23,6 +38,14 @@ export function useWebReminders(plan,uid) {
   const key=`tymvera_web_reminders_${uid||'guest'}`;
   const supported=!hasNativeHost() && typeof Notification!=='undefined' && 'serviceWorker' in navigator && window.isSecureContext;
   const [enabled,setEnabled]=useState(()=>{try{return localStorage.getItem(key)==='true';}catch{return false;}});
+  const startsKey = `${key}:starts`;
+  const [includeStarts, setStarts] = useState(() => {
+    try { return localStorage.getItem(startsKey) === 'true'; } catch { return false; }
+  });
+  function setIncludeStarts(value) {
+    try { localStorage.setItem(startsKey, String(value)); setStarts(value); }
+    catch (e) { setError(e.message); }
+  }
   const [permission,setPermission]=useState(supported?Notification.permission:'unsupported');
   const [error,setError]=useState(''),[testSent,setTestSent]=useState(false);
   useEffect(()=>{
@@ -34,7 +57,7 @@ export function useWebReminders(plan,uid) {
       running=true;
       try {
         const reg=await registration();
-        for(const row of dueWebReminders(plan)) {
+        for(const row of dueWebReminders(plan, new Date(), includeStarts)) {
           const receipt=`${key}:sent:${row.id}`;
           if(localStorage.getItem(receipt))continue;
           await reg.showNotification(row.name,webNotificationOptions(row));
@@ -45,7 +68,7 @@ export function useWebReminders(plan,uid) {
     tick();const timer=setInterval(tick,15000);
     window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);
     return()=>{clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
-  },[supported,plan,enabled,key]);
+  },[supported,plan,enabled,key,includeStarts]);
   async function toggle() {
     try {
       if(!supported)throw new Error('This browser does not support notifications. Use the Android app for reminders.');
@@ -61,9 +84,9 @@ export function useWebReminders(plan,uid) {
     try {
       if(Notification.permission!=='granted')throw new Error('Enable web reminders first.');
       const reg=await registration();
-      await reg.showNotification('TYMVERA · Test reminder',{...webNotificationOptions({id:'test',date:dateKey(),start:'Now',duration:1}),body:'Your web notifications are working. The system controls their light or dark appearance.'});
+      await reg.showNotification('TYMVERA · Test reminder',{...webNotificationOptions({id:'test',date:dateKey(),end:true}),body:'Your web notifications are working. The system controls their light or dark appearance.'});
       setTestSent(true);setError('');
     }catch(e){setError(e.message);}
   }
-  return {supported,enabled,permission,error,testSent,toggle,test};
+  return {supported,enabled,permission,error,testSent,toggle,test,includeStarts,setIncludeStarts};
 }

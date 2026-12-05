@@ -11,6 +11,7 @@ import {
   validatePlan,
   reviseRoutine,
   selectDayVersion,
+  visibleRoutineVersions,
   TRACKING_START,
   renameTask,
   taskKey,
@@ -30,7 +31,7 @@ import {useAppBack,useBackLayer} from './navigation';
 import {hasNativeHost,nativeRequest} from './native';
 import NativeReminders,{useNativeReminders} from './NativeReminders';
 import NativeUpdates,{useNativeUpdates,UpdateNotice} from './NativeUpdates';
-import OnboardingGuide, { onboardingKey, shouldShowOnboarding, SpotlightTour, TOUR_STEPS } from './OnboardingGuide';
+import OnboardingGuide, { onboardingKey, shouldShowOnboarding, SpotlightTour, STARTER_BLOCKS, TOUR_STEPS } from './OnboardingGuide';
 import {
   PERIODS,
   progressSeries,
@@ -195,7 +196,6 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [spotlightStep, setSpotlightStep] = useState(-1);
-  const showOnboarding = tourOpen || shouldShowOnboarding(plan, user?.uid, onboardingDismissed);
   function finishOnboarding() {
     try {
       localStorage.setItem(onboardingKey(user?.uid), "true");
@@ -219,6 +219,12 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
   const fileRef = useRef(null);
   const today = dateKey();
   const blocks = plan ? blocksForDay(plan, date) : [];
+  const versions = plan ? visibleRoutineVersions(plan) : [];
+  const automatic = plan && automaticTemplate(plan, date);
+  const selectedVersion = plan?.dayModes?.[date]?.templateId || "";
+  const activeVersion = selectedVersion ? plan.templates?.[selectedVersion] : automatic;
+  const showSetup = date === today && shouldShowOnboarding(plan, user?.uid, onboardingDismissed);
+  const nextBlock = date >= today && blocks.find((block) => !block.completed);
   const stats = {...dayStats(blocks), minutes: plan ? (progressSeries(plan,1,"",date)[0]?.minutes || 0) : 0};
   const overnight = plan ? blocksForDay(plan,shiftDate(date,-1)).filter(b=>blockEnd(b)?.nextDay) : [];
   const [guestAvailable, setGuestAvailable] = useState(() => {
@@ -278,6 +284,22 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
     const timer = setTimeout(() => setMessage(null), 9000);
     return () => clearTimeout(timer);
   }, [message]);
+  function openVersions() {
+    setEditor(null);
+    setTab("account");
+    setManageVersions(true);
+  }
+  function openGuide() {
+    setEditor(null);
+    setDate(today);
+    setTab("today");
+    setTourOpen(true);
+  }
+  function showSelectedDay() {
+    setManageVersions(false);
+    setTab("today");
+    setEditor(null);
+  }
   function notify(text, undo) {
     setMessage({ text, undo });
   }
@@ -524,6 +546,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
             className={tab === id ? "active" : ""}
             onClick={() => {
               setTab(id);
+              setManageVersions(false);
               setEditor(null);
             }}
           >
@@ -579,12 +602,8 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
           <>
             {tab === "today" && (
               <>
-                {showOnboarding && (
+                {tourOpen ? (
                   <OnboardingGuide
-                    user={user}
-                    login={login}
-                    busy={busy}
-                    authError={authError}
                     change={change}
                     nativeReminders={nativeReminders}
                     onComplete={finishOnboarding}
@@ -593,7 +612,8 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       setSpotlightStep(0);
                     }}
                   />
-                )}
+                ) : (
+                <>
                 <div className="page-heading">
                   <div>
                     <h1>
@@ -678,13 +698,13 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     >
                       <span style={{ width: `${Math.min(100,stats.percent)}%` }} />
                     </div>
-                    <p>
-                      {stats.done === stats.total
-                        ? "Your plan is complete. You can leave the rest of the day open."
-                        : date > today
-                          ? "A little structure for the day ahead."
-                          : "One block at a time. Adjust the plan when life changes."}
-                    </p>
+                    {nextBlock && (
+                      <p className="next-block">
+                        <span>First unfinished</span>
+                        <strong>{nextBlock.name}</strong>
+                        <span>{nextBlock.start ? `${timeLabel(nextBlock.start)} to ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}` : "Anytime"}</span>
+                      </p>
+                    )}
                   </section>
                 )}
                 <section className="agenda" aria-label="Daily blocks">
@@ -698,32 +718,36 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       Add block
                     </button>
                   </div>
-                  {Object.values(plan.templates || {}).some(
-                    (t) => !t.deleted,
-                  ) && (
-                    <label className="day-version">
-                      Day plan
-                      <select
-                        aria-label="Day plan version"
-                        value={plan.dayModes?.[date]?.templateId || ""}
-                        onChange={(e) => {
-                          change((p) =>
-                            selectDayVersion(p, date, e.target.value || null),
-                          );
-                          setEditor(null);
-                        }}
-                      >
-                        <option value="">Automatic · {automaticTemplate(plan,date)?.name || "Weekly routine"}</option>
-                        {Object.values(plan.templates || {})
-                          .filter((t) => !t.deleted)
-                          .map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
+                  <div className="plan-switcher">
+                    <div>
+                      <span className="plan-label">Timetable</span>
+                      <strong>{activeVersion?.name || "Weekly routine"}</strong>
+                    </div>
+                    <div className="plan-switcher-actions">
+                      {(versions.length > 0 || selectedVersion) && (
+                        <select
+                          aria-label="Day plan version"
+                          value={selectedVersion}
+                          onChange={(event) => {
+                            const id = event.target.value || null;
+                            change((p) => selectDayVersion(p, date, id));
+                            setEditor(null);
+                          }}
+                        >
+                          <option value="">Automatic · {automatic?.name || "Weekly routine"}</option>
+                          {selectedVersion && !versions.some((version) => version.id === selectedVersion) &&
+                            <option value={selectedVersion} disabled>{activeVersion?.name || "Saved timetable"} · archived</option>}
+                          {versions.map((version) => (
+                            <option key={version.id} value={version.id}>{version.name}</option>
                           ))}
-                      </select>
-                    </label>
-                  )}
+                        </select>
+                      )}
+                      <button className="text-button" data-tour="versions" onClick={() => {
+                        setSpotlightStep(-1);
+                        openVersions();
+                      }}>Versions</button>
+                    </div>
+                  </div>
                   {overnight.length > 0 && <section className="overnight-section" aria-label="From last night"><h3>From last night</h3>{overnight.map(block=><PlanTask key={block.id} block={block} overnight onToggle={()=>toggle(block,shiftDate(date,-1))} onLog={minutes=>logTime(block,minutes,shiftDate(date,-1))}/>)}<p className="fine-print">Completion counts toward yesterday. This morning’s minutes appear in today’s logged time.</p></section>}
                   {editor && (
                     <BlockEditor
@@ -737,28 +761,30 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       onDelete={removeBlock}
                     />
                   )}
-                  {!blocks.length && !editor && !showOnboarding && (
-                    <div className="empty-state">
-                      <div className="empty-mark">
-                        <Icon name="calendar" size={30} />
+                  {showSetup && !editor && blocks.length < 3 && (
+                    <section className="setup-guide" aria-labelledby="setup-title">
+                      <h3 id="setup-title">Give your whole day a shape</h3>
+                      <p>Use an editable example with time for commitments, breaks, and yourself.</p>
+                      <ul className="setup-preview">
+                        {[STARTER_BLOCKS[0], STARTER_BLOCKS[2], STARTER_BLOCKS[5]].map(([time, name]) => (
+                          <li key={time}><time>{time}</time><span>{name}</span></li>
+                        ))}
+                      </ul>
+                      <div className="button-row">
+                        <button className="primary" onClick={openGuide}>Customize starter timetable</button>
+                        <button className="text-button" onClick={finishOnboarding}>Skip setup</button>
                       </div>
-                      <h3>Make room for what matters.</h3>
-                      <p>
-                        Add one thing you want to do. Give it a time, or keep it
-                        flexible.
-                      </p>
-                      <button
-                        className="primary"
-                        onClick={() => setEditor({ block: null })}
-                      >
-                        <Icon name="plus" />
-                        Add your first block
-                      </button>
-                      <button className="text-button" onClick={copyYesterday}>
-                        Copy the previous day
-                      </button>
+                    </section>
+                  )}
+                  {!blocks.length && !editor && (!showSetup || date !== today) && (
+                    <div className="empty-state">
+                      <h3>No blocks planned</h3>
+                      <p>Start with a commitment, a break, and something for yourself.</p>
+                      <button className="text-button" onClick={copyYesterday}>Copy the previous day</button>
                     </div>
                   )}
+                  {date === today && blocks.some((block) => block.start && !block.completed) &&
+                    <NativeReminders controller={nativeReminders} inline />}
                   <div className="block-list">
                     {blocks.map((block, index)=><PlanTask key={`${date}:${block.id}`} block={block} tourAnchor={index===0} onToggle={()=>{toggle(block); if(index===0 && spotlightStep===0) setSpotlightStep(1);}} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
                   </div>
@@ -772,21 +798,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     </button>
                   )}
                 </section>
-                {!user && (
-                  <aside className="backup-nudge">
-                    <Icon name="cloud" />
-                    <div>
-                      <strong>Keep your plan with you.</strong>
-                      <p>Sign in to back up and sync across devices.</p>
-                    </div>
-                    <button
-                      className="text-button"
-                      onClick={() => setTab("account")}
-                    >
-                      Connect Google
-                      <Icon name="right" size={16} />
-                    </button>
-                  </aside>
+                </>
                 )}
               </>
             )}
@@ -1020,10 +1032,13 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                 onBack={() => {if(!backToPreviousPage())setManageVersions(false);}}
                 onApply={(id) => {
                   change((p) => selectDayVersion(p, date, id));
-                  setManageVersions(false);
-                  setTab("today");
-                  setEditor(null);
-                  notify("Day plan changed. Completed work kept.");
+                  showSelectedDay();
+                  notify("Timetable switched. Completed work kept.");
+                }}
+                onCreated={(name, targetDate) => {
+                  setDate(targetDate);
+                  showSelectedDay();
+                  notify(`${name} saved and in use.`);
                 }}
               />
             )}
@@ -1035,6 +1050,22 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     <p>A safe home for your plan.</p>
                   </div>
                 </div>
+                <section className="settings-section">
+                  <h2>Timetables</h2>
+                  <div className="button-row">
+                    <button className="secondary" onClick={() => openVersions()}>Manage versions</button>
+                    <button className="text-button" onClick={openGuide}>Open timetable guide</button>
+                    {blocksForDay(plan, today).length > 0 && (
+                      <button className="text-button" onClick={() => {
+                        setTourOpen(false);
+                        setDate(today);
+                        setTab("today");
+                        setSpotlightStep(0);
+                      }}>Start click tour</button>
+                    )}
+                  </div>
+                </section>
+                <NativeReminders controller={nativeReminders}/>
                 <section className="settings-section">
                   <h2>
                     {user ? "Google account" : "Connect your Google account"}
@@ -1138,8 +1169,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     </>
                   )}
                 </section>
-                <section className="settings-section"><h2>Progress rules</h2><p>Priority points determine completion, independently of task length. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></section>
-                <NativeReminders controller={nativeReminders}/>
+                <details className="settings-section utility-settings"><summary>Progress rules</summary><p>Priority points determine completion, independently of task length. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></details>
                 <NativeUpdates controller={nativeUpdates}/>
                 <section className="settings-section">
                   <h2>Appearance</h2>
@@ -1161,20 +1191,8 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                     ))}
                   </div>
                 </section>
-                <section className="settings-section">
-                  <h2>Day presets</h2>
-                  <p>
-                    Weekday, Saturday and Sunday plans switch automatically. Add more presets, assign repeat days, or override just today.
-                  </p>
-                  <button
-                    className="secondary"
-                    onClick={() => setManageVersions(true)}
-                  >
-                    Manage day presets
-                  </button>
-                </section>
-                <section className="settings-section">
-                  <h2>Repeating blocks</h2>
+                <details className="settings-section utility-settings">
+                  <summary>Repeating blocks</summary>
                   <p>
                     {currentRoutineCount
                       ? "Changes here affect upcoming days. Past records stay as they were."
@@ -1227,37 +1245,9 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                         </button>
                       </div>
                     ))}
-                </section>
-                <section className="settings-section">
-                  <h2>Guided setup &amp; tour</h2>
-                  <p>
-                    Build a personalized schedule, configure reminders, or take the 20-second interactive click tour.
-                  </p>
-                  <div className="button-row">
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        setTourOpen(true);
-                        setTab("today");
-                      }}
-                    >
-                      Open guided setup
-                    </button>
-                    {blocks.length > 0 && (
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          setTab("today");
-                          setSpotlightStep(0);
-                        }}
-                      >
-                        Start click tour
-                      </button>
-                    )}
-                  </div>
-                </section>
-                <section className="settings-section">
-                  <h2>Your data</h2>
+                </details>
+                <details className="settings-section utility-settings" open={importError ? true : undefined}>
+                  <summary>Backup &amp; restore</summary>
                   <p>
                     Keep an independent backup. Import merges records and
                     preserves newer edits.
@@ -1303,15 +1293,12 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       <a href="tymvera://recover">Open Android data recovery</a>
                     </details>
                   )}
-                </section>
+                </details>
               </>
             )}
           </>
         )}
       </main>
-      <footer className="app-footer">
-        A little structure. More room to live.
-      </footer>
       {spotlightStep >= 0 && (
         <SpotlightTour
           stepIndex={spotlightStep}
@@ -1367,7 +1354,7 @@ function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, o
           <span className="block-meta">{timeLabel(block.start)}{end ? ` – ${timeLabel(end.time)}${overnight?' · started yesterday':end.nextDay?' next day':''}` : ` · ${durationLabel(block.duration)}`} · {WEIGHTS.find(([value])=>value===taskWeight(block))?.[1]} priority</span>
         </button>
         {status && <p className="task-status">{durationLabel(logged)} / {durationLabel(block.duration)} · {status}</p>}
-        <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button><button className="text-button" aria-label={`${block.completed?'Undo':'Fully complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed?'Undo':'Fully completed'}</button></div>
+        <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button></div>
       </div>
       {onEdit && <button data-tour={tourAnchor ? 'first-edit' : undefined} className="edit-button" aria-label={`Edit block ${block.name}`} onClick={onEdit}><Icon name="edit" size={18}/></button>}
     </article>

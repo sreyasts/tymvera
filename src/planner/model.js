@@ -278,6 +278,16 @@ export function recordTaskTime(plan, date, id, minutes) {
     customized:true, timeSource:'logged', updatedAt:stamp(),
   }}}};
 }
+export function visibleRoutineVersions(plan) {
+  return Object.values(plan.templates || {})
+    .filter((template) => !template.deleted)
+    .sort((a, b) => versionCreatedAt(b) - versionCreatedAt(a) || a.id.localeCompare(b.id));
+}
+
+function versionCreatedAt(template) {
+  return template.createdAt ?? template.versions?.[0]?.updatedAt ?? template.updatedAt;
+}
+
 export function selectDayVersion(plan, date, templateId) {
   const template = templateId ? plan.templates?.[templateId] : null;
   if (templateId && (!template || template.deleted)) return plan;
@@ -300,12 +310,18 @@ export function saveRoutineVersion(plan, record, today = dateKey()) {
   const previous = plan.templates?.[record.id];
   const versions = previous?.versions || (previous ? [{...previous, effectiveFrom: previous.from || plan.trackingStart || '0000-00-00'}] : []);
   const {versions: ignoredVersions, ...definition} = record;
-  record = {...definition, from: previous?.from || record.from || today,
+  record = {...definition, createdAt: previous ? versionCreatedAt(previous) : record.updatedAt,
+    from: previous?.from || record.from || today,
     versions: [...versions.filter(v => v.effectiveFrom !== today), {...definition, effectiveFrom: today}]};
   const dayModes = { ...plan.dayModes };
   for (const [date, mode] of Object.entries(dayModes)) {
     if (date >= today && mode.templateId === record.id) {
-      dayModes[date] = { ...mode, blocks: record.blocks.map(b => ({ ...b })), updatedAt: record.updatedAt };
+      dayModes[date] = {
+        ...mode,
+        templateId: record.deleted ? null : mode.templateId,
+        blocks: record.deleted ? null : record.blocks.map(b => ({ ...b })),
+        updatedAt: record.updatedAt,
+      };
     }
   }
   return { ...plan, templates: { ...plan.templates, [record.id]: record }, dayModes };
@@ -322,7 +338,7 @@ export function automaticTemplate(plan, date) {
   return Object.values(plan.templates || {}).filter(t => {
     const revision = templateRevision(t, date);
     return revision && !revision.deleted && revision.autoDays?.includes(weekday) && (!revision.from || revision.from <= date);
-  }).sort((a,b) => templateRevision(b,date).updatedAt - templateRevision(a,date).updatedAt)[0];
+  }).sort((a,b) => templateRevision(b,date).updatedAt - templateRevision(a,date).updatedAt || a.id.localeCompare(b.id))[0];
 }
 export function blockEnd(block) {
   if (!block.start) return null;
