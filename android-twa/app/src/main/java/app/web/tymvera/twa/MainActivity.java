@@ -90,8 +90,9 @@ public class MainActivity extends AppCompatActivity {
    }
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
     Uri u=r.getUrl();
-    if("https".equals(u.getScheme())&&"appassets.androidplatform.net".equals(u.getHost()))return false;
-    if("https".equals(u.getScheme()))try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}
+    String scheme=u.getScheme();
+    if("https".equals(scheme)&&"appassets.androidplatform.net".equals(u.getHost()))return false;
+    if("https".equals(scheme)||"mailto".equals(scheme)||"tel".equals(scheme))try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}
     return true;
    }
    @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError err){
@@ -126,6 +127,7 @@ public class MainActivity extends AppCompatActivity {
     }catch(Exception e){
      try{
       Intent fallback=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+      if(params!=null&&params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE)fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
       startActivityForResult(fallback,41);
       return true;
      }catch(Exception e2){
@@ -177,6 +179,15 @@ public class MainActivity extends AppCompatActivity {
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedPermission",false)){
    prefs.edit().putBoolean("askedPermission",true).apply();
    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
+  }
+ }
+
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);
+  setIntent(intent);
+  String reminderDate=intent.getStringExtra("reminderDate");
+  if(web!=null&&reminderDate!=null&&reminderDate.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")){
+   web.evaluateJavascript("window.dispatchEvent(new CustomEvent('native-navigate',{detail:{date:"+JSONObject.quote(reminderDate)+"}}))",null);
   }
  }
 
@@ -260,14 +271,27 @@ public class MainActivity extends AppCompatActivity {
   super.onActivityResult(request,result,data);
   if(request==41&&fileResult!=null){
    Uri[] uris=WebChromeClient.FileChooserParams.parseResult(result,data);
-   if(result==RESULT_OK&&uris==null&&data!=null&&data.getData()!=null)uris=new Uri[]{data.getData()};
+   if(result==RESULT_OK&&uris==null&&data!=null){
+    if(data.getData()!=null)uris=new Uri[]{data.getData()};
+    else if(data.getClipData()!=null&&data.getClipData().getItemCount()>0){
+     int count=data.getClipData().getItemCount();
+     uris=new Uri[count];
+     for(int i=0;i<count;i++)uris[i]=data.getClipData().getItemAt(i).getUri();
+    }
+   }
    fileResult.onReceiveValue(uris);
    fileResult=null;
   }
-  if(request==43&&result==RESULT_OK&&data!=null&&data.getData()!=null&&exportText!=null){
-   try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out!=null)out.write(exportText.getBytes(StandardCharsets.UTF_8));}
-   catch(Exception e){new androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Backup could not be saved. Try again.").setPositiveButton("OK",null).show();}
+  if(request==43){
+   String payload=exportText;
    exportText=null;
+   if(result==RESULT_OK&&data!=null&&data.getData()!=null&&payload!=null){
+    Uri target=data.getData();
+    io.execute(()->{
+     try(OutputStream out=getContentResolver().openOutputStream(target)){if(out!=null)out.write(payload.getBytes(StandardCharsets.UTF_8));}
+     catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())new androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Backup could not be saved. Try again.").setPositiveButton("OK",null).show();});}
+    });
+   }
   }
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);io.execute(()->ReminderStore.schedule(this));if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('native-resume'))",null);}

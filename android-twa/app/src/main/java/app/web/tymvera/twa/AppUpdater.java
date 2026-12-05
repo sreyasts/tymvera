@@ -48,36 +48,42 @@ final class AppUpdater {
   File external=c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);if(external==null)throw new IOException("Download storage is unavailable.");
   File directory=new File(external,"updates");if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Could not prepare update storage.");
   File previous=new File(directory,"update.apk");if(previous.exists()&&!previous.delete())throw new IOException("Could not clear the previous download.");
-  long old=prefs(c).getLong("download",-1);if(old>=0)dm.remove(old);
+  long old=prefs(c).getLong("download",-1);if(old>=0)try{dm.remove(old);}catch(Exception ignored){}
   DownloadManager.Request request=new DownloadManager.Request(Uri.parse(selected.getString("url")))
    .setTitle("TYMVERA "+selected.getString("version")).setDescription("Downloading app update")
    .setMimeType("application/vnd.android.package-archive").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
    .setDestinationInExternalFilesDir(c,Environment.DIRECTORY_DOWNLOADS,"updates/update.apk");
   long id;
   try{id=dm.enqueue(request);}catch(IllegalArgumentException|SecurityException e){throw new IOException("Android Download Manager could not start the download. Check that Downloads is enabled.");}
+  if(id<=0)throw new IOException("Android Download Manager could not start the download.");
   prefs(c).edit().putLong("download",id).putString("selected",selected.toString()).putString("state","downloading").remove("error").putBoolean("requested",true).apply();
   return status(c);
  }
  static JSONObject status(Context c)throws Exception{
   SharedPreferences p=prefs(c);JSONObject selected=new JSONObject(p.getString("selected","{}")),latest=candidate(c);
+  DownloadManager dm=c.getSystemService(DownloadManager.class);
+  NotificationManager nm=c.getSystemService(NotificationManager.class);
   if(selected.has("version")&&UpdatePolicy.compare(selected.getString("version"),BuildConfig.VERSION_NAME)<=0){
-   long id=p.getLong("download",-1);if(id>=0)c.getSystemService(DownloadManager.class).remove(id);readyFile(c).delete();
+   long id=p.getLong("download",-1);if(id>=0&&dm!=null)try{dm.remove(id);}catch(Exception ignored){}readyFile(c).delete();
    p.edit().remove("download").remove("selected").remove("state").remove("error").remove("pendingInstall").putBoolean("requested",false).apply();
-   c.getSystemService(NotificationManager.class).cancel(READY_NOTIFICATION);
+   if(nm!=null)nm.cancel(READY_NOTIFICATION);
   }
   String state=p.getString("state","idle");int progress=0;long bytesDone=0,bytesTotal=selected.optLong("size",0);
   if("downloading".equals(state)||"verifying".equals(state)){
    long id=p.getLong("download",-1);
-   try(Cursor cursor=c.getSystemService(DownloadManager.class).query(new DownloadManager.Query().setFilterById(id))){
-    if(cursor==null||!cursor.moveToFirst())error(c,"Download was removed. Tap Update to try again.");
-    else{
-     int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-     long total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-     bytesDone=Math.max(0,done);if(total>0)bytesTotal=total;
-     progress=bytesTotal>0?(int)Math.min(100,bytesDone*100/bytesTotal):0;
-     if(status==DownloadManager.STATUS_FAILED)error(c,"Download failed. Check your connection and tap Update again.");
-     else if(status==DownloadManager.STATUS_SUCCESSFUL){progress=100;try{verifyDownload(c,id);}catch(Exception ignored){}}
-    }
+   if(dm==null){error(c,"Android Download Manager is unavailable on this device.");}
+   else{
+    try(Cursor cursor=dm.query(new DownloadManager.Query().setFilterById(id))){
+     if(cursor==null||!cursor.moveToFirst())error(c,"Download was removed. Tap Update to try again.");
+     else{
+      int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+      long total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+      bytesDone=Math.max(0,done);if(total>0)bytesTotal=total;
+      progress=bytesTotal>0?(int)Math.min(100,bytesDone*100/bytesTotal):0;
+      if(status==DownloadManager.STATUS_FAILED)error(c,"Download failed. Check your connection and tap Update again.");
+      else if(status==DownloadManager.STATUS_SUCCESSFUL){progress=100;try{verifyDownload(c,id);}catch(Exception ignored){}}
+     }
+    }catch(SecurityException|IllegalStateException e){error(c,"Could not read download progress. Tap Update to retry.");}
    }
   }
   state=p.getString("state","idle");
@@ -93,10 +99,11 @@ final class AppUpdater {
   JSONObject selected=new JSONObject(p.getString("selected","{}"));File part=new File(readyFile(c).getParentFile(),"update.part");
   try{
    p.edit().putString("state","verifying").apply();if(!part.getParentFile().isDirectory()&&!part.getParentFile().mkdirs())throw new IOException("Update storage unavailable");
-   File external=new File(new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"updates"),"update.apk");
+   File extDir=c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+   File external=extDir!=null?new File(new File(extDir,"updates"),"update.apk"):null;
    DownloadManager dm=c.getSystemService(DownloadManager.class);
    InputStream rawInput;
-   if(external.isFile()&&external.length()>0){
+   if(external!=null&&external.isFile()&&external.length()>0){
     if(external.length()!=selected.getLong("size"))throw new IOException("Incomplete APK");
     rawInput=new FileInputStream(external);
    }else if(dm!=null){
@@ -111,7 +118,7 @@ final class AppUpdater {
    validateArchive(c,part,selected.getString("version"));
    File ready=readyFile(c);if(ready.exists()&&!ready.delete())throw new IOException("Could not replace cached APK");if(!part.renameTo(ready))throw new IOException("Could not save verified APK");
    if(dm!=null)try{dm.remove(id);}catch(Exception ignored){}
-   if(external.exists())external.delete();
+   if(external!=null&&external.exists())external.delete();
    p.edit().putString("state","ready").remove("error").apply();
   }catch(Exception e){part.delete();error(c,"The update could not be verified and was not installed. Tap Update to retry.");throw e;}
  }
@@ -146,8 +153,8 @@ final class AppUpdater {
  static void downloaded(Context c,long id){
   try{if(id!=prefs(c).getLong("download",-1))return;status(c);if(!"ready".equals(prefs(c).getString("state","")))return;
    NotificationManager manager=c.getSystemService(NotificationManager.class);String channel="tymvera_updates";
-   if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel(channel,"App updates",NotificationManager.IMPORTANCE_DEFAULT));
-   Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+   if(Build.VERSION.SDK_INT>=26&&manager!=null)manager.createNotificationChannel(new NotificationChannel(channel,"App updates",NotificationManager.IMPORTANCE_DEFAULT));
+   Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).setData(Uri.parse("tymvera-update:"+id));
    PendingIntent tap=PendingIntent.getActivity(c,READY_NOTIFICATION,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    String ver=new JSONObject(prefs(c).getString("selected","{}")).optString("version",candidate(c).optString("version"));
    NotificationManagerCompat.from(c).notify(READY_NOTIFICATION,new NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_tymvera_monochrome).setLargeIcon(ReminderStore.brandLogo(c)).setColor(0xff356b50).setContentTitle("TYMVERA update ready").setContentText("Tap to install "+ver).setContentIntent(tap).setAutoCancel(true).build());
