@@ -771,7 +771,7 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                       <p className="next-block">
                         <span>First unfinished</span>
                         <strong>{nextBlock.name}</strong>
-                        <span>{nextBlock.start ? `${timeLabel(nextBlock.start)} to ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}` : "Anytime"}</span>
+                        <span>{nextBlock.start && blockEnd(nextBlock) ? `${timeLabel(nextBlock.start)} to ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}` : "Anytime"}</span>
                       </p>
                     )}
                   </section>
@@ -1269,14 +1269,14 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                       ? "Changes here affect upcoming days. Past records stay as they were."
                       : "Choose repeat days when adding a block to build a routine."}
                   </p>
-                  {Object.values(plan.routines)
-                    .filter((r) => !r.deleted)
+                  {Object.values(plan.routines || {})
+                    .filter((r) => r && !r.deleted)
                     .map((r) => (
                       <div className="routine-row" key={r.id}>
                         <div>
                           <strong>{r.name}</strong>
                           <p>
-                            {r.days.map((d) => WEEKDAYS[d]).join(", ")} ·{" "}
+                            {(Array.isArray(r.days) ? r.days : []).map((d) => WEEKDAYS[d]).join(", ")} ·{" "}
                             {r.duration} min
                           </p>
                         </div>

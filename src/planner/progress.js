@@ -89,12 +89,12 @@ export function groupProgress(series) {
 export function taskNames(plan) {
   const names = new Map();
   for (const row of [
-    ...Object.values(plan.routines),
-    ...Object.values(plan.days).flatMap((d) => Object.values(d)),
-    ...Object.values(plan.templates || {}).flatMap((t) => t.blocks || []),
+    ...Object.values(plan?.routines || {}),
+    ...Object.values(plan?.days || {}).flatMap((d) => Object.values(d || {})),
+    ...Object.values(plan?.templates || {}).flatMap((t) => t?.blocks || []),
   ]) {
-    if (row.name && !row.deleted && !names.has(taskKey(row.name)))
-      names.set(taskKey(row.name), row.name.trim());
+    if (row && row.name && !row.deleted && !names.has(taskKey(row.name)))
+      names.set(taskKey(row.name), String(row.name).trim());
   }
   return [...names].sort((a, b) => a[1].localeCompare(b[1]));
 }

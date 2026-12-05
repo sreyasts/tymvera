@@ -9,16 +9,24 @@ class RootErrorBoundary extends Component {
     this.state = { hasError: false, message: "" };
   }
   static getDerivedStateFromError(error) {
-    return { hasError: true, message: error?.message || "Unexpected error" };
+    return { hasError: true, message: error?.message || String(error || "Unexpected error") };
+  }
+  componentDidCatch(error, info) {
+    console.error("TYMVERA RootErrorBoundary:", error, info);
   }
   render() {
     if (this.state.hasError) {
       return (
         <main style={{ maxWidth: 420, margin: "48px auto", padding: 24, fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
           <h1 style={{ fontSize: 20, marginBottom: 8 }}>TYMVERA could not render</h1>
-          <p style={{ fontSize: 14, opacity: 0.8, marginBottom: 16 }}>
+          <p style={{ fontSize: 14, opacity: 0.8, marginBottom: 12 }}>
             Tap Reload to recover your view. Your saved plan stays intact.
           </p>
+          {this.state.message && (
+            <p style={{ fontSize: 12, opacity: 0.65, fontFamily: "monospace", wordBreak: "break-word", marginBottom: 16 }}>
+              {this.state.message}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => location.reload()}

@@ -202,7 +202,7 @@ export function blocksForDay(plan, date) {
           b.updatedAt - a.updatedAt,
       )[0];
     const scheduled =
-      r && !r.deleted && date >= routine.from && r.days.includes(weekday);
+      r && !r.deleted && date >= routine.from && Array.isArray(r.days) && r.days.includes(weekday);
     const existing = records[id];
     // Explicit daily removals/overrides and completed records always win. Generated
     // future rows follow the effective routine, even if another action saved them.

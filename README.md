@@ -1,8 +1,8 @@
 ## Get TYMVERA
 
-### [Download Android APK — 3.3.9](https://github.com/sreyasts/tymvera/releases/download/v3.3.9/TYMVERA-Android-3.3.9.apk)
+### [Download Android APK — 3.3.10](https://github.com/sreyasts/tymvera/releases/download/v3.3.10/TYMVERA-Android-3.3.10.apk)
 
-[Open the web app](https://tymvera.web.app) · [Release notes](https://github.com/sreyasts/tymvera/releases/tag/v3.3.9) · [Current app source](https://github.com/sreyasts/tymvera/tree/codex/simplify-daily-planner)
+[Open the web app](https://tymvera.web.app) · [Release notes](https://github.com/sreyasts/tymvera/releases/tag/v3.3.10) · [Current app source](https://github.com/sreyasts/tymvera/tree/codex/simplify-daily-planner)
 
 Install this release over your existing TYMVERA app. Future newer published APKs download and verify directly inside TYMVERA with live progress and zero browser redirect; Android still asks you to approve installation. The current implementation is linked above; the older overview below describes the legacy version.
 
