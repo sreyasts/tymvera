@@ -21,7 +21,7 @@ export default function RoutineVersions({
       autoDays: [],
       blocks: copy
         ? blocksForDay(plan, date).map((b) => ({
-            id: b.id,
+            id: newId(),
             name: b.name,
             start: b.start,
             duration: b.duration,

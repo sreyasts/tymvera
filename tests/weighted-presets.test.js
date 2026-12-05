@@ -47,4 +47,13 @@ describe('Weighted automatic day presets',()=>{
  it('does not resurrect reset progress from a stale device in either merge order',()=>{
   const old=plan(),fresh={...emptyPlan(),resetAt:100,trackingStart:'2026-11-01'};expect(mergePlans(old,fresh)).toEqual(fresh);expect(mergePlans(fresh,old)).toEqual(fresh);
  });
+ it('does not leak uncompleted dayOnly blocks when switching presets and updates today when editing active preset',()=>{
+  let p=plan();
+  p.templates.monk={id:'monk',name:'Monk',autoDays:[0,6],blocks:[row('monk-study',4,{start:'10:00'})],updatedAt:10};
+  p.days['2026-11-02']={oldAdhoc:{...row('oldAdhoc',2,{start:'10:30'}),dayOnly:true,planVersionId:'weekday'}};
+  p=selectDayVersion(p,'2026-11-02','monk');
+  expect(blocksForDay(p,'2026-11-02').map(b=>b.id)).toEqual(['monk-study']);
+  p=saveRoutineVersion(p,{...p.templates.monk,blocks:[row('monk-study',4,{start:'10:00'}),row('monk-gym',3,{start:'06:30'})],updatedAt:25},'2026-11-02');
+  expect(blocksForDay(p,'2026-11-02').map(b=>b.id)).toEqual(['monk-gym','monk-study']);
+ });
 });

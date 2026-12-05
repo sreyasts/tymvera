@@ -63,7 +63,7 @@ final class AppUpdater {
    p.edit().remove("download").remove("selected").remove("state").remove("error").remove("pendingInstall").putBoolean("requested",false).apply();
    c.getSystemService(NotificationManager.class).cancel(READY_NOTIFICATION);
   }
-  String state=p.getString("state","idle");int progress=0;
+  String state=p.getString("state","idle");int progress=0;long bytesDone=0,bytesTotal=selected.optLong("size",0);
   if("downloading".equals(state)||"verifying".equals(state)){
    long id=p.getLong("download",-1);
    try(Cursor cursor=c.getSystemService(DownloadManager.class).query(new DownloadManager.Query().setFilterById(id))){
@@ -71,9 +71,10 @@ final class AppUpdater {
     else{
      int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
      long total=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),done=cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-     progress=total>0?(int)Math.min(100,done*100/total):0;
+     bytesDone=Math.max(0,done);if(total>0)bytesTotal=total;
+     progress=bytesTotal>0?(int)Math.min(100,bytesDone*100/bytesTotal):0;
      if(status==DownloadManager.STATUS_FAILED)error(c,"Download failed. Check your connection and tap Update again.");
-     else if(status==DownloadManager.STATUS_SUCCESSFUL)verifyDownload(c,id);
+     else if(status==DownloadManager.STATUS_SUCCESSFUL){progress=100;verifyDownload(c,id);}
     }
    }
   }
@@ -82,6 +83,7 @@ final class AppUpdater {
   boolean available=latest.has("version")&&UpdatePolicy.compare(latest.getString("version"),BuildConfig.VERSION_NAME)>0;
   return new JSONObject().put("installedVersion",BuildConfig.VERSION_NAME).put("installedCode",BuildConfig.VERSION_CODE)
    .put("available",available).put("version",active(c)&&selected.has("version")?selected.optString("version"):latest.optString("version")).put("state",state).put("progress",progress)
+   .put("bytesDownloaded",bytesDone).put("totalBytes",bytesTotal).put("canInstall",installAllowed(c))
    .put("error",p.getString("error",p.getString("checkError",""))).put("checkedAt",p.getLong("checked",0));
  }
  static synchronized void verifyDownload(Context c,long id)throws Exception{

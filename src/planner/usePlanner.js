@@ -44,6 +44,8 @@ export function usePlanner(uid) {
   const remoteReady = useRef(false);
   const confirmedRemote = useRef(emptyPlan());
   const migrationComplete = useRef(false);
+  const syncing = useRef(false);
+  const flushRef = useRef(null);
 
   function persist(next, pending = dirty.current) {
     const token = ++saveGeneration.current;
@@ -211,11 +213,15 @@ export function usePlanner(uid) {
   }, [uid, !!plan, online, retry]);
 
   useEffect(() => {
-    if (!uid || !plan || !online || !remoteReady.current || !dirty.current)
+    if (!uid || !plan || !online || !remoteReady.current || !dirty.current) {
+      flushRef.current = null;
       return;
+    }
     let alive = true;
-    setCloudStatus("syncing");
-    const timer = setTimeout(async () => {
+    const runPush = async () => {
+      if (!alive || syncing.current || !dirty.current || !online || !remoteReady.current) return;
+      syncing.current = true;
+      setCloudStatus("syncing");
       const sentGeneration = generation.current;
       const snapshot = current.current;
       try {
@@ -238,13 +244,50 @@ export function usePlanner(uid) {
           setCloudStatus("error");
           setError(authMessage(err));
         }
+      } finally {
+        syncing.current = false;
+        if (alive && generation.current !== sentGeneration && dirty.current) {
+          runPush();
+        }
       }
-    }, 650);
+    };
+    flushRef.current = runPush;
+    setCloudStatus("syncing");
+    const timer = setTimeout(runPush, 650);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
   }, [uid, revision, online, retry, !!plan]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && dirty.current) {
+        flushRef.current?.();
+      } else if (document.visibilityState === "visible" && navigator.onLine && (dirty.current || cloudStatus === "error")) {
+        setRetry((v) => v + 1);
+      }
+    };
+    const onPageHide = () => {
+      if (dirty.current) flushRef.current?.();
+    };
+    const onResume = () => {
+      if (navigator.onLine && dirty.current) {
+        flushRef.current?.();
+      } else if (navigator.onLine && cloudStatus === "error") {
+        setRetry((v) => v + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("native-resume", onResume);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("native-resume", onResume);
+    };
+  }, [uid, cloudStatus]);
 
   useEffect(() => {
     if (cloudStatus !== "error" || !online || !uid) return;

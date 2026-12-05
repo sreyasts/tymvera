@@ -47,7 +47,10 @@
     "build": "vite build --config vite.config.mjs",
     "postbuild": "node -e \"const fs = require('fs'), path = require('path'); const clean = (d) => { if (!fs.existsSync(d)) return; for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) clean(p); else if (/\\.(exe|bat|cmd|apk|sh)$/i.test(f)) fs.unlinkSync(p); } }; clean('dist');\"",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "windows:dev": "npm run build && npm --prefix windows-app start",
+    "windows:pack": "npm run build && npm --prefix windows-app run pack",
+    "windows:dist": "npm run build && npm --prefix windows-app run dist"
   },
   "browserslist": [
     ">0.2%",

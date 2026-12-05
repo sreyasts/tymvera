@@ -9,7 +9,7 @@ import {
   signOut,
   signInWithCredential,
 } from "firebase/auth";
-import { hasNativeHost, nativeRequest } from './native';
+import { hasNativeAndroid, hasNativeHost, nativeRequest } from './native';
 import { emptyPlan, mergeRecords, mergePlans, migrateLegacy, LEGACY_MIGRATION_VERSION } from "./model";
 
 const app =
@@ -45,14 +45,14 @@ async function cloudSDK() {
 }
 export const observeUser = (callback, onError) =>
   onAuthStateChanged(auth, callback, onError);
-export const finishRedirect = () => hasNativeHost() ? Promise.resolve(null) : getRedirectResult(auth);
+export const finishRedirect = () => hasNativeAndroid() ? Promise.resolve(null) : getRedirectResult(auth);
 export const logOut = async () => { await signOut(auth); if(hasNativeHost())await nativeRequest('signOut'); };
 export async function logIn() {
   if (!navigator.onLine)
     throw new Error(
       "Connect to the internet to sign in. Your blocks still work offline.",
     );
-  if (hasNativeHost()) {
+  if (hasNativeAndroid()) {
     const {idToken} = await nativeRequest('signIn');
     return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
   }

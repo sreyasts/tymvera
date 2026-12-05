@@ -170,7 +170,13 @@ export function blocksForDay(plan, date) {
           : { ...definition, completed: false, planVersionId: chosenId };
     }
     for (const r of Object.values(records))
-      if (!r.deleted && (r.completed || r.actualMinutes > 0 || r.dayOnly)) visible[r.id] = r;
+      if (
+        !r.deleted &&
+        (r.completed ||
+          r.actualMinutes > 0 ||
+          (r.dayOnly && r.planVersionId === chosenId))
+      )
+        visible[r.id] = r;
     return Object.values(visible).sort((a, b) =>
       (a.start || "99:99").localeCompare(b.start || "99:99"),
     );
@@ -276,8 +282,6 @@ export function selectDayVersion(plan, date, templateId) {
   const template = templateId ? plan.templates?.[templateId] : null;
   if (templateId && (!template || template.deleted)) return plan;
   const records = { ...(plan.days[date] || {}) };
-  for (const row of blocksForDay(plan, date))
-    if (!records[row.id]) records[row.id] = row;
   return {
     ...plan,
     days: { ...plan.days, [date]: records },
@@ -300,7 +304,7 @@ export function saveRoutineVersion(plan, record, today = dateKey()) {
     versions: [...versions.filter(v => v.effectiveFrom !== today), {...definition, effectiveFrom: today}]};
   const dayModes = { ...plan.dayModes };
   for (const [date, mode] of Object.entries(dayModes)) {
-    if (date > today && mode.templateId === record.id) {
+    if (date >= today && mode.templateId === record.id) {
       dayModes[date] = { ...mode, blocks: record.blocks.map(b => ({ ...b })), updatedAt: record.updatedAt };
     }
   }
