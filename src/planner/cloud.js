@@ -1,38 +1,48 @@
-import { initializeApp, getApps } from "firebase/app";
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
-  onAuthStateChanged,
-  signOut,
-  signInWithCredential,
-} from "firebase/auth";
 import { hasNativeAndroid, hasNativeHost, nativeRequest } from './native';
 import { emptyPlan, mergeRecords, mergePlans, migrateLegacy, LEGACY_MIGRATION_VERSION } from "./model";
 
-const app =
-  getApps()[0] ||
-  initializeApp({
-    apiKey: "AIzaSyDPcQQkOABPaZAv1lc9-u4Xm5UvMcI0g1A",
-    authDomain: "mission-plustwo.firebaseapp.com",
-    projectId: "mission-plustwo",
-    storageBucket: "mission-plustwo.firebasestorage.app",
-    messagingSenderId: "376961059569",
-    appId: "1:376961059569:web:3c220fd351410959a57750",
-  });
-const auth = getAuth(app);
+let appPromise;
+async function firebaseApp() {
+  if (!appPromise) {
+    appPromise = import("firebase/app").then(({ initializeApp, getApps }) =>
+      getApps()[0] ||
+      initializeApp({
+        apiKey: "AIzaSyDPcQQkOABPaZAv1lc9-u4Xm5UvMcI0g1A",
+        authDomain: "mission-plustwo.firebaseapp.com",
+        projectId: "mission-plustwo",
+        storageBucket: "mission-plustwo.firebasestorage.app",
+        messagingSenderId: "376961059569",
+        appId: "1:376961059569:web:3c220fd351410959a57750",
+      }),
+    );
+  }
+  return appPromise;
+}
+let authPromise;
+async function authSDK() {
+  if (!authPromise) {
+    authPromise = Promise.all([firebaseApp(), import("firebase/auth")]).then(
+      ([app, authModule]) => ({
+        auth: authModule.getAuth(app),
+        ...authModule,
+      }),
+    );
+  }
+  return authPromise;
+}
 async function cloudSDK() {
-  const {
-    getFirestore,
-    collection,
-    doc,
-    getDocFromServer,
-    getDocsFromServer,
-    runTransaction,
-    onSnapshot,
-  } = await import("firebase/firestore");
+  const [
+    app,
+    {
+      getFirestore,
+      collection,
+      doc,
+      getDocFromServer,
+      getDocsFromServer,
+      runTransaction,
+      onSnapshot,
+    },
+  ] = await Promise.all([firebaseApp(), import("firebase/firestore")]);
   return {
     db: getFirestore(app),
     collection,
@@ -43,15 +53,38 @@ async function cloudSDK() {
     onSnapshot,
   };
 }
-export const observeUser = (callback, onError) =>
-  onAuthStateChanged(auth, callback, onError);
-export const finishRedirect = () => hasNativeAndroid() ? Promise.resolve(null) : getRedirectResult(auth);
-export const logOut = async () => { await signOut(auth); if(hasNativeHost())await nativeRequest('signOut'); };
+export const observeUser = (callback, onError) => {
+  let cancelled = false;
+  let unsubscribe = null;
+  authSDK()
+    .then(({ auth, onAuthStateChanged }) => {
+      if (cancelled) return;
+      unsubscribe = onAuthStateChanged(auth, callback, onError);
+    })
+    .catch((err) => {
+      if (!cancelled && onError) onError(err);
+    });
+  return () => {
+    cancelled = true;
+    if (unsubscribe) unsubscribe();
+  };
+};
+export const finishRedirect = async () => {
+  if (hasNativeAndroid()) return null;
+  const { auth, getRedirectResult } = await authSDK();
+  return getRedirectResult(auth);
+};
+export const logOut = async () => {
+  const { auth, signOut } = await authSDK();
+  await signOut(auth);
+  if (hasNativeHost()) await nativeRequest('signOut');
+};
 export async function logIn() {
   if (!navigator.onLine)
     throw new Error(
       "Connect to the internet to sign in. Your blocks still work offline.",
     );
+  const { auth, GoogleAuthProvider, signInWithCredential, signInWithPopup, signInWithRedirect } = await authSDK();
   if (hasNativeAndroid()) {
     const {idToken} = await nativeRequest('signIn');
     return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
@@ -151,6 +184,7 @@ export async function readPlan(uid) {
   };
 }
 export async function pushPlan(uid, plan, previous = emptyPlan()) {
+  const { auth } = await authSDK();
   if (!auth.currentUser || auth.currentUser.uid !== uid)
     throw new Error("Sign in again before syncing.");
   const { db, doc, runTransaction } = await cloudSDK();

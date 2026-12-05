@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-def appVersion = '3.3.4'
+def appVersion = '3.3.5'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 if (versionParts.size() != 3 || versionParts.any { it < 0 || it > 999 }) throw new GradleException('Use a three-part app version with values from 0 to 999.')
 def appVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
@@ -37,10 +37,17 @@ android {
             storePassword(System.getenv('TYMVERA_STORE_PASSWORD') ?: 'tymvera123')
             keyAlias(System.getenv('TYMVERA_KEY_ALIAS') ?: 'tymvera')
             keyPassword(System.getenv('TYMVERA_KEY_PASSWORD') ?: 'tymvera123')
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {
-        release { signingConfig signingConfigs.release; minifyEnabled false }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
         debug { signingConfig signingConfigs.release; debuggable true }
     }
     compileOptions {

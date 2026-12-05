@@ -4,6 +4,52 @@ export const hasNativeAndroid = () => typeof window !== 'undefined' && typeof wi
 export const hasNativeWindows = () => typeof window !== 'undefined' && typeof window.NativeWindows?.request === 'function';
 export const hasNativeHost = () => hasNativeAndroid() || hasNativeWindows();
 export const nativePlatform = () => (hasNativeWindows() ? 'windows' : hasNativeAndroid() ? 'android' : 'web');
+
+export const ANDROID_RELEASES_URL = 'https://github.com/sreyasts/tymvera/releases/latest';
+export const WINDOWS_RELEASES_URL = 'https://github.com/sreyasts/tymvera/releases';
+
+export function detectWebDevice(userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '') {
+  if (/Android/i.test(userAgent)) return 'android';
+  if (/Windows/i.test(userAgent)) return 'windows';
+  return 'other';
+}
+
+export function nativeAppRecommendation(device = detectWebDevice()) {
+  if (device === 'android') {
+    return {
+      device: 'android',
+      title: 'Get TYMVERA for Android',
+      cta: 'Download Android app (.apk)',
+      url: ANDROID_RELEASES_URL,
+      reason: 'Only the native Android app can send task notifications — even when the app is closed or your screen is off.',
+      inlineReason: 'Only the Android app can send task notifications.',
+      alternateLabel: 'Also available for Windows',
+      alternateUrl: WINDOWS_RELEASES_URL,
+    };
+  }
+  if (device === 'windows') {
+    return {
+      device: 'windows',
+      title: 'Get TYMVERA for Windows',
+      cta: 'Download Windows app (.exe)',
+      url: WINDOWS_RELEASES_URL,
+      reason: 'Only the native Windows app can send task notifications via Windows Toast and System Tray.',
+      inlineReason: 'Only the Windows native app can send task notifications.',
+      alternateLabel: 'Also available for Android',
+      alternateUrl: ANDROID_RELEASES_URL,
+    };
+  }
+  return {
+    device: 'other',
+    title: 'Get TYMVERA for Android or Windows',
+    cta: 'Download Android app (.apk)',
+    url: ANDROID_RELEASES_URL,
+    reason: 'Task notifications are only sent by our native Android and Windows apps. Web browsers cannot send TYMVERA notifications.',
+    inlineReason: 'Only the Android and Windows native apps can send task notifications.',
+    alternateLabel: 'Download Windows app (.exe)',
+    alternateUrl: WINDOWS_RELEASES_URL,
+  };
+}
 function activeBridge() {
   if (hasNativeWindows()) return { bridge: window.NativeWindows, label: 'Windows' };
   if (hasNativeAndroid()) return { bridge: window.NativeAndroid, label: 'Android' };

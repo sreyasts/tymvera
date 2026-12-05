@@ -26,17 +26,29 @@ async function writeIDB(key, value) {
     db.close();
   }
 }
-export function usePlanner(uid) {
+export function usePlanner(uid, cloudEnabled = true) {
   const key = storageKey(uid);
-  const [plan, setPlan] = useState(null);
-  const [localStatus, setLocalStatus] = useState("loading");
+  const [initialLocal] = useState(() => {
+    try {
+      const parsed = parse(localStorage.getItem(key));
+      return parsed?.plan
+        ? { plan: validatePlan(parsed.plan), dirty: !!parsed.dirty }
+        : null;
+    } catch {
+      return null;
+    }
+  });
+  const [plan, setPlan] = useState(() => initialLocal?.plan || null);
+  const [localStatus, setLocalStatus] = useState(() =>
+    initialLocal ? "saved" : "loading",
+  );
   const [cloudStatus, setCloudStatus] = useState(uid ? "connecting" : "guest");
   const [error, setError] = useState("");
   const [online, setOnline] = useState(navigator.onLine);
   const [retry, setRetry] = useState(0);
   const [revision, setRevision] = useState(0);
-  const current = useRef(null);
-  const dirty = useRef(false);
+  const current = useRef(initialLocal?.plan || null);
+  const dirty = useRef(!!initialLocal?.dirty);
   const generation = useRef(0);
   const saveGeneration = useRef(0);
   const queue = useRef(Promise.resolve());
@@ -118,7 +130,8 @@ export function usePlanner(uid) {
         presets ||= await idbGet("fo6_presets", []);
         next = migrateLegacy(history, presets);
       }
-      if (alive) accept(next, dirty.current);
+      if (alive && (!current.current || JSON.stringify(next) !== JSON.stringify(current.current)))
+        accept(next, dirty.current);
     })().catch(() => {
       if (alive) {
         setError(
@@ -156,7 +169,7 @@ export function usePlanner(uid) {
   }, [key]);
 
   useEffect(() => {
-    if (!uid || !plan || !online) return;
+    if (!uid || !cloudEnabled || !plan || !online) return;
     let alive = true,
       unsubscribe = () => {};
     remoteReady.current = false;
@@ -210,7 +223,7 @@ export function usePlanner(uid) {
       alive = false;
       unsubscribe();
     };
-  }, [uid, !!plan, online, retry]);
+  }, [uid, cloudEnabled, !!plan, online, retry]);
 
   useEffect(() => {
     if (!uid || !plan || !online || !remoteReady.current || !dirty.current) {

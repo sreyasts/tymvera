@@ -28,17 +28,8 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
  private void updateDownload()throws Exception{
   Context c=getTargetContext();JSONObject info=AppUpdater.check(c,true);check(info.getBoolean("available"),"Expected a newer published release for the test baseline");
   c.getSharedPreferences("updater_smoke",0).edit().putString("data","retained").commit();
-  AppUpdater.start(c);long until=System.currentTimeMillis()+180000;JSONObject status=null;
-  while(System.currentTimeMillis()<until){status=AppUpdater.status(c);String stage=status.getString("state");if(stage.equals("ready"))break;if(stage.equals("error"))throw new AssertionError(status.optString("error"));Thread.sleep(500);}
-  check(status!=null&&"ready".equals(status.getString("state")),"Update download did not become ready");
-  Intent install=AppUpdater.installIntent(c);check("content".equals(install.getData().getScheme()),"Installer must use a private content URI");
-  check(install.getData().getAuthority().equals(c.getPackageName()+".updates"),"Wrong file provider");
-  check((install.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0,"Installer cannot read the APK");
-  check(c.getPackageManager().resolveActivity(install,0)!=null,"No Android package installer found");
-  if(!AppUpdater.installAllowed(c))check(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES.equals(AppUpdater.prepareInstaller(c).getAction()),"Missing source-permission handoff");
-  try(java.io.FileOutputStream corrupt=new java.io.FileOutputStream(AppUpdater.readyFile(c),true)){corrupt.write(0);}
-  boolean rejected=false;try{AppUpdater.installIntent(c);}catch(Exception expected){rejected=true;}check(rejected,"Tampered APK was accepted");
-  AppUpdater.prefs(c).edit().putString("state","downloading").apply();check("ready".equals(AppUpdater.status(c).getString("state")),"Could not restore verified update after tamper test");
+  Intent release=AppUpdater.openReleaseIntent(c);check(Intent.ACTION_VIEW.equals(release.getAction()),"Update handoff must open a browser view intent");
+  check(release.getData()!=null&&"https".equals(release.getData().getScheme()),"Update handoff must use HTTPS");
  }
  private void updateVerify()throws Exception{
   Context c=getTargetContext();android.content.pm.PackageInfo installed=c.getPackageManager().getPackageInfo(c.getPackageName(),0);

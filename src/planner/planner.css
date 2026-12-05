@@ -1276,6 +1276,19 @@ summary {
 
 .reminder-option { display: flex; gap: 8px; align-items: center; min-height: 44px; margin-top: 8px; }
 .reminder-option input { accent-color: var(--accent); }
+a.inline-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+}
+a.inline-link.secondary { color: var(--ink); }
+a.inline-link.secondary:hover { background: var(--tint); }
+.app-suggest-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 .starter-version-name { display: grid; gap: 6px; }
 .starter-version-name input, .starter-duration input {

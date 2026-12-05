@@ -66,6 +66,10 @@
       document.documentElement.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
     } catch (_) {}
   </script>
+  <style>
+    html,body{margin:0;background:#f8f9f5;color:#222c27}
+    html[data-theme="dark"],html[data-theme="dark"] body{background:#181b19;color:#e5eae3}
+  </style>
   <!-- PWA Offline Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator && !window.NativeAndroid && !window.NativeWindows) {

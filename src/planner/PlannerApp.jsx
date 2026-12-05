@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   blocksForDay,
   dateKey,
@@ -26,9 +26,9 @@ import {
 } from "./cloud";
 import { storageKey, usePlanner } from "./usePlanner";
 import { parsePlannerBackup } from "./backups";
-import RoutineVersions from "./RoutineVersions";
+const RoutineVersions = lazy(() => import("./RoutineVersions"));
 import {useAppBack,useBackLayer} from './navigation';
-import {hasNativeHost,nativeRequest} from './native';
+import {detectWebDevice,hasNativeHost,nativeAppRecommendation,nativeRequest} from './native';
 import NativeReminders,{useNativeReminders} from './NativeReminders';
 import NativeUpdates,{useNativeUpdates,UpdateNotice} from './NativeUpdates';
 import OnboardingGuide, { onboardingKey, shouldShowOnboarding, SpotlightTour, STARTER_BLOCKS, TOUR_STEPS } from './OnboardingGuide';
@@ -113,7 +113,17 @@ function GoogleButton({ busy, onClick }) {
   );
 }
 
+const LAST_UID_KEY = "tymvera_last_uid";
+function readLastUid() {
+  try {
+    return localStorage.getItem(LAST_UID_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
 export default function PlannerApp() {
+  const [cachedUid] = useState(readLastUid);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -121,6 +131,10 @@ export default function PlannerApp() {
   useEffect(() => {
     const unsub = observeUser(
       (next) => {
+        try {
+          if (next?.uid) localStorage.setItem(LAST_UID_KEY, next.uid);
+          else localStorage.removeItem(LAST_UID_KEY);
+        } catch {}
         setUser(next);
         setAuthReady(true);
         setBusy(false);
@@ -147,18 +161,13 @@ export default function PlannerApp() {
       setBusy(false);
     }
   }
-  if (!authReady)
-    return (
-      <main className="boot" aria-busy="true">
-        <span className="wordmark">
-          <Brand />
-        </span>
-        <p>Opening your day…</p>
-      </main>
-    );
+  const effectiveUid = authReady ? (user?.uid || "") : cachedUid;
+  const cloudEnabled = authReady && !!user?.uid;
   return (
     <Workspace
-      key={user?.uid || "guest"}
+      key={effectiveUid || "guest"}
+      uid={effectiveUid}
+      cloudEnabled={cloudEnabled}
       user={user}
       login={login}
       busy={busy}
@@ -168,7 +177,7 @@ export default function PlannerApp() {
   );
 }
 
-function Workspace({ user, login, busy, authError, setAuthError }) {
+function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthError }) {
   const {
     plan,
     change,
@@ -178,7 +187,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
     clearError,
     retry,
     online,
-  } = usePlanner(user?.uid);
+  } = usePlanner(uid, cloudEnabled);
   const nativeReminders = useNativeReminders(plan,user?.uid);
   const nativeUpdates=useNativeUpdates();
   const [tab, setTab] = useState("today");
@@ -196,6 +205,17 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [spotlightStep, setSpotlightStep] = useState(-1);
+  const [appBannerDismissed, setAppBannerDismissed] = useState(() => {
+    try { return localStorage.getItem('tymvera_hide_app_banner') === 'true'; } catch { return false; }
+  });
+  const webAppRecommendation = useMemo(
+    () => (hasNativeHost() ? null : nativeAppRecommendation(detectWebDevice())),
+    [],
+  );
+  function dismissAppBanner() {
+    try { localStorage.setItem('tymvera_hide_app_banner', 'true'); } catch {}
+    setAppBannerDismissed(true);
+  }
   function finishOnboarding() {
     try {
       localStorage.setItem(onboardingKey(user?.uid), "true");
@@ -218,15 +238,21 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
   const [importError, setImportError] = useState("");
   const fileRef = useRef(null);
   const today = dateKey();
-  const blocks = plan ? blocksForDay(plan, date) : [];
-  const versions = plan ? visibleRoutineVersions(plan) : [];
-  const automatic = plan && automaticTemplate(plan, date);
+  const blocks = useMemo(() => (plan ? blocksForDay(plan, date) : []), [plan, date]);
+  const versions = useMemo(() => (plan ? visibleRoutineVersions(plan) : []), [plan]);
+  const automatic = useMemo(() => (plan ? automaticTemplate(plan, date) : null), [plan, date]);
   const selectedVersion = plan?.dayModes?.[date]?.templateId || "";
   const activeVersion = selectedVersion ? plan.templates?.[selectedVersion] : automatic;
   const showSetup = date === today && shouldShowOnboarding(plan, user?.uid, onboardingDismissed);
   const nextBlock = date >= today && blocks.find((block) => !block.completed);
-  const stats = {...dayStats(blocks), minutes: plan ? (progressSeries(plan,1,"",date)[0]?.minutes || 0) : 0};
-  const overnight = plan ? blocksForDay(plan,shiftDate(date,-1)).filter(b=>blockEnd(b)?.nextDay) : [];
+  const stats = useMemo(
+    () => ({ ...dayStats(blocks), minutes: plan ? (progressSeries(plan, 1, "", date)[0]?.minutes || 0) : 0 }),
+    [blocks, plan, date],
+  );
+  const overnight = useMemo(
+    () => (plan ? blocksForDay(plan, shiftDate(date, -1)).filter((b) => blockEnd(b)?.nextDay) : []),
+    [plan, date],
+  );
   const [guestAvailable, setGuestAvailable] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey()));
@@ -557,6 +583,27 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
       </nav>
       <main id="main-content">
         {tab!=="account"&&<UpdateNotice controller={nativeUpdates}/>}
+        {tab === "today" && !tourOpen && webAppRecommendation && !appBannerDismissed && (
+          <aside className="update-notice" aria-label="Native app recommendation">
+            <div>
+              <strong>{webAppRecommendation.title}</strong>
+              <p>{webAppRecommendation.reason}</p>
+            </div>
+            <div className="app-suggest-actions">
+              <a
+                className="primary compact inline-link"
+                href={webAppRecommendation.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {webAppRecommendation.cta}
+              </a>
+              <button className="text-button" onClick={dismissAppBanner}>
+                Not now
+              </button>
+            </div>
+          </aside>
+        )}
         {(error || authError) && (
           <div className="error-banner" role="alert">
             <p>{error || authError}</p>
@@ -783,7 +830,7 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
                       <button className="text-button" onClick={copyYesterday}>Copy the previous day</button>
                     </div>
                   )}
-                  {date === today && blocks.some((block) => block.start && !block.completed) &&
+                  {date === today && (hasNativeHost() || appBannerDismissed) && blocks.some((block) => block.start && !block.completed) &&
                     <NativeReminders controller={nativeReminders} inline />}
                   <div className="block-list">
                     {blocks.map((block, index)=><PlanTask key={`${date}:${block.id}`} block={block} tourAnchor={index===0} onToggle={()=>{toggle(block); if(index===0 && spotlightStep===0) setSpotlightStep(1);}} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
@@ -1025,22 +1072,24 @@ function Workspace({ user, login, busy, authError, setAuthError }) {
               </>
             )}
             {tab === "account" && manageVersions && (
-              <RoutineVersions
-                plan={plan}
-                change={change}
-                date={date}
-                onBack={() => {if(!backToPreviousPage())setManageVersions(false);}}
-                onApply={(id) => {
-                  change((p) => selectDayVersion(p, date, id));
-                  showSelectedDay();
-                  notify("Timetable switched. Completed work kept.");
-                }}
-                onCreated={(name, targetDate) => {
-                  setDate(targetDate);
-                  showSelectedDay();
-                  notify(`${name} saved and in use.`);
-                }}
-              />
+              <Suspense fallback={null}>
+                <RoutineVersions
+                  plan={plan}
+                  change={change}
+                  date={date}
+                  onBack={() => {if(!backToPreviousPage())setManageVersions(false);}}
+                  onApply={(id) => {
+                    change((p) => selectDayVersion(p, date, id));
+                    showSelectedDay();
+                    notify("Timetable switched. Completed work kept.");
+                  }}
+                  onCreated={(name, targetDate) => {
+                    setDate(targetDate);
+                    showSelectedDay();
+                    notify(`${name} saved and in use.`);
+                  }}
+                />
+              </Suspense>
             )}
             {tab === "account" && !manageVersions && (
               <>

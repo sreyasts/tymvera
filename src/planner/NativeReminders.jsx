@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {dateKey, shiftDate} from './model';
-import {hasNativeHost,hasNativeWindows,nativeRequest} from './native';
+import {detectWebDevice,hasNativeHost,hasNativeWindows,nativeAppRecommendation,nativeRequest} from './native';
 import {useWebReminders} from './webReminders';
 export function useNativeReminders(plan,uid){
  const web=useWebReminders(plan,uid);
@@ -47,6 +47,38 @@ export default function NativeReminders({ controller, inline = false }) {
  const notice = native ? error || status?.error : web.error;
  const [testSent, setTestSent] = useState(false);
  if(hasNativeWindows())return inline ? null : <section className="settings-section"><h2>Windows reminders</h2><p>Native Windows toast notifications remind you when a timed block starts, even while the window is closed to the system tray. Anytime blocks have no reminder.</p><p>{!status?'Checking Windows…':!status.enabled?'Reminders are off.':!status.notificationsGranted?'Windows notifications appear muted or blocked in System > Notifications.':`${status.scheduled} upcoming reminders scheduled.${status.launchAtStartup?' Starts automatically with Windows.':''}`}</p><div className="button-row"><button className="secondary" onClick={()=>action(status?.enabled?'disableReminders':'enableReminders')}>{status?.enabled?'Turn off reminders':'Enable reminders'}</button><button className="secondary" onClick={()=>action(status?.launchAtStartup?'disableStartup':'enableStartup')}>{status?.launchAtStartup?'Disable startup launch':'Start with Windows'}</button>{status?.enabled&&!status?.notificationsGranted&&<button className="secondary" onClick={()=>action('notificationSettings')}>Windows notification settings</button>}<button className="secondary" onClick={() => action('testReminder').then(setTestSent)}>Send test notification</button></div><p className="fine-print">Closing the window keeps TYMVERA running in the Windows system tray so scheduled reminders still fire. Windows controls notification banner layout, Focus Assist, and light/dark appearance. Recent missed reminders up to 12 hours are summarized on reopen or wake. Nothing can display while the PC is powered off.</p>{testSent&&<p role="status">Test notification sent. Check Windows Action Center.</p>}{status?.error&&<p className="error-text" role="alert">{status.error}</p>}{error&&<p className="error-text" role="alert">{error}</p>}</section>;
+ if (!native) {
+  const recommendation = nativeAppRecommendation(detectWebDevice());
+  if (inline) {
+   return (
+    <aside className="reminder-inline" aria-label="Task notifications">
+     <p>{recommendation.inlineReason}</p>
+     <a className="secondary inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
+      {recommendation.cta}
+     </a>
+    </aside>
+   );
+  }
+  return (
+   <section className="settings-section">
+    <h2>Task notifications</h2>
+    <p>{recommendation.reason}</p>
+    <div className="button-row">
+     <a className="primary compact inline-link" href={recommendation.url} target="_blank" rel="noreferrer">
+      {recommendation.cta}
+     </a>
+     {recommendation.alternateUrl && (
+      <a className="secondary inline-link" href={recommendation.alternateUrl} target="_blank" rel="noreferrer">
+       {recommendation.alternateLabel}
+      </a>
+     )}
+    </div>
+    <p className="fine-print">
+     Your plan and Google account sync stay the same across web, Android, and Windows. Only the native Android and Windows apps can send notifications.
+    </p>
+   </section>
+  );
+ }
  const toggle = () => native ? action(enabled ? 'disableReminders' : 'enableReminders') : web.toggle();
  const setStarts = (value) => native ? action('setReminderStarts', { enabled: value }) : web.setIncludeStarts(value);
  const statusText = !supported
