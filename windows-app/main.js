@@ -30,6 +30,7 @@ const {
   sendElectronToast,
   sendPowerShellWinRtToast,
 } = require('./lib/winToast');
+const { createWindowsUpdater } = require('./lib/updater');
 
 const PREFERRED_PORT = 41835;
 const STARTUP_HIDDEN_ARG = '--hidden';
@@ -60,6 +61,14 @@ let isQuitting = false;
 let schedulerInterval = null;
 let nextExactTimer = null;
 const activeNotifications = new Set();
+const winUpdater = createWindowsUpdater({
+  app,
+  getInstalledVersion: () => app.getVersion(),
+  onBeforeQuitForUpdate: () => {
+    isQuitting = true;
+    app.quit();
+  },
+});
 
 function resolveWebDistDir() {
   const packaged = path.join(__dirname, 'web-dist');
@@ -313,6 +322,22 @@ async function handleNativeRequest(id, method, json) {
   }
   const data = json ? JSON.parse(json) : {};
   switch (method) {
+    case 'checkUpdates': {
+      replyToRenderer(id, await winUpdater.check(!!data.force), null);
+      break;
+    }
+    case 'updateStatus': {
+      replyToRenderer(id, winUpdater.status(), null);
+      break;
+    }
+    case 'startUpdate': {
+      replyToRenderer(id, await winUpdater.start(), null);
+      break;
+    }
+    case 'installUpdate': {
+      replyToRenderer(id, winUpdater.install(), null);
+      break;
+    }
     case 'status': {
       replyToRenderer(id, await getStatus(), null);
       break;

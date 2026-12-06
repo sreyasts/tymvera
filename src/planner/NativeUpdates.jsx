@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {hasNativeAndroid,nativeRequest} from './native';
+import {hasNativeHost,hasNativeWindows,nativeRequest} from './native';
 
 function formatMegabytes(bytes){
  if(!Number.isFinite(bytes)||bytes<=0)return '';
@@ -10,7 +10,7 @@ export function useNativeUpdates(){
  const [status,setStatus]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  async function refresh(){try{setStatus(await nativeRequest('updateStatus'));}catch(e){setError(e.message);}}
  useEffect(()=>{
-  if(!hasNativeAndroid())return;
+  if(!hasNativeHost())return;
   let alive=true;
   nativeRequest('updateStatus').then(value=>{if(alive)setStatus(value);return nativeRequest('checkUpdates');}).then(value=>{if(alive){setStatus(value);setError('');}}).catch(e=>{if(alive)setError(e.message);});
   const check=()=>nativeRequest('checkUpdates').then(value=>{if(alive){setStatus(value);setError('');}}).catch(e=>{if(alive)setError(e.message);});
@@ -19,7 +19,7 @@ export function useNativeUpdates(){
   return()=>{alive=false;clearInterval(timer);window.removeEventListener('native-resume',resume);};
  },[]);
  useEffect(()=>{
-  if(!hasNativeAndroid()||!['downloading','verifying'].includes(status?.state))return;
+  if(!hasNativeHost()||!['downloading','verifying'].includes(status?.state))return;
   const timer=setInterval(refresh,500);return()=>clearInterval(timer);
  },[status?.state]);
  async function action(method){
@@ -46,11 +46,14 @@ function UpdateProgressBar({status}){
  return <div aria-live="polite"><div className="completion-track" role="progressbar" aria-label="Update download progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:`${pct}%`}}/></div><p className="fine-print">{detail}</p></div>;
 }
 export function UpdateNotice({controller}){
- const {status,error}=controller;if(!hasNativeAndroid()||!status?.available)return null;
+ const {status,error}=controller;if(!hasNativeHost()||!status?.available)return null;
  return <aside className="update-notice" aria-label="App update"><div><strong>TYMVERA {status.version} is available</strong><p>{status.state==='permission'?'Allow installs from TYMVERA in Android settings, then tap Allow & install.':status.state==='ready'?'Verified and ready to install inside TYMVERA.':status.state==='downloading'||status.state==='verifying'?'Downloading and verifying directly inside TYMVERA. Your plan stays usable.':'Download and install inside the app while keeping your plan and progress.'}</p><UpdateProgressBar status={status}/>{(error||status.error)&&<p role="alert" className="error-text">{error||status.error}</p>}</div><UpdateButton controller={controller}/></aside>;
 }
 export default function NativeUpdates({controller}){
- if(!hasNativeAndroid())return null;
+ if(!hasNativeHost())return null;
  const {status,error,busy,action}=controller;
- return <section className="settings-section"><h2>App version</h2><p>{status?`TYMVERA ${status.installedVersion}`:'Checking app version…'}{status?.available?` · ${status.version} available`:''}</p><UpdateProgressBar status={status}/><div className="button-row"><button className="secondary" disabled={busy||['downloading','verifying'].includes(status?.state)} onClick={()=>action('checkUpdates')}>{busy?'Checking…':'Check for updates'}</button><UpdateButton controller={controller}/></div>{(error||status?.error)&&<p className="error-text" role="alert">{error||status?.error}</p>}<p className="fine-print">Updates download and verify SHA-256 and signing identity directly inside TYMVERA without opening a browser. Android asks you to confirm installation. Your saved plan stays in place.</p></section>;
+ const platformNote=hasNativeWindows()
+  ?'Updates download and verify SHA-256 directly inside TYMVERA, then launch the Windows installer. Your saved plan stays in place.'
+  :'Updates download and verify SHA-256 and signing identity directly inside TYMVERA without opening a browser. Android asks you to confirm installation. Your saved plan stays in place.';
+ return <section className="settings-section"><h2>App version</h2><p>{status?`TYMVERA ${status.installedVersion}`:'Checking app version…'}{status?.available?` · ${status.version} available`:''}</p><UpdateProgressBar status={status}/><div className="button-row"><button className="secondary" disabled={busy||['downloading','verifying'].includes(status?.state)} onClick={()=>action('checkUpdates')}>{busy?'Checking…':'Check for updates'}</button><UpdateButton controller={controller}/></div>{(error||status?.error)&&<p className="error-text" role="alert">{error||status?.error}</p>}<p className="fine-print">{platformNote}</p></section>;
 }
