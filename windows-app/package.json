@@ -1,6 +1,6 @@
 {
   "name": "tymvera-windows",
-  "version": "3.3.0",
+  "version": "3.4.1",
   "description": "TYMVERA native Windows desktop app with offline-first storage, system tray persistence, and native Windows toast notifications.",
   "author": "Sreyas T S",
   "license": "MIT",

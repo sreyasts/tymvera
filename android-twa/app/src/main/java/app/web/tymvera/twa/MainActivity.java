@@ -99,6 +99,7 @@ public class MainActivity extends AppCompatActivity {
     if(r.isForMainFrame()){
      String html="<!doctype html><html><body style='margin:0;padding:32px;font-family:sans-serif;background:"+(resolveDarkTheme(getResources().getConfiguration())?"#181b19;color:#e5eae3":"#f8f9f5;color:#222c27")+"'><h2>TYMVERA could not load</h2><p>Tap Retry to reload your planner.</p><button onclick=\"location.replace('"+startUrl+"')\" style='padding:12px 20px;border:0;border-radius:10px;background:#356b50;color:#fff;font-size:15px'>Retry</button></body></html>";
      v.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/",html,"text/html","UTF-8",null);
+     triggerNativeFallbackUpdatePrompt();
     }
    }
    @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
@@ -176,6 +177,8 @@ public class MainActivity extends AppCompatActivity {
   });
   web.loadUrl(startUrl);
   io.execute(()->ReminderStore.channel(this));
+  updates.execute(()->{try{AppUpdater.check(MainActivity.this,false);}catch(Exception ignored){}});
+  updateHandler.postDelayed(this::checkWebRenderFallback,4500);
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!prefs.getBoolean("askedPermission",false)){
    prefs.edit().putBoolean("askedPermission",true).apply();
    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42);
@@ -205,7 +208,39 @@ public class MainActivity extends AppCompatActivity {
  }
  void reply(String id,Object value,String error){runOnUiThread(()->{if(isFinishing()||web==null)return;try{JSONObject result=new JSONObject().put("ok",error==null);if(error==null)result.put("value",value==null?JSONObject.NULL:value);else result.put("error",error);web.evaluateJavascript("window.__tymveraNativeResult&&window.__tymveraNativeResult("+JSONObject.quote(id)+","+result.toString()+")",null);}catch(Exception ignored){}});}
  private String exportText;
- private final Handler updateHandler=new Handler(Looper.getMainLooper());private boolean updatePolling=false,openingInstaller=false;
+ private final Handler updateHandler=new Handler(Looper.getMainLooper());private boolean updatePolling=false,openingInstaller=false,fallbackDialogShown=false;
+ private void checkWebRenderFallback(){
+  if(isFinishing()||isDestroyed()||web==null||fallbackDialogShown)return;
+  web.evaluateJavascript("(function(){var r=document.getElementById('root');if(!r||!r.children.length)return 'empty';var t=(r.innerText||'');return t.indexOf('TYMVERA could not render')>=0?'error':'ok';})()",val->{
+   if(isFinishing()||isDestroyed())return;
+   if(!"\"ok\"".equals(val))triggerNativeFallbackUpdatePrompt();
+  });
+ }
+ private void triggerNativeFallbackUpdatePrompt(){
+  if(fallbackDialogShown||isFinishing()||isDestroyed())return;
+  updates.execute(()->{
+   try{
+    JSONObject state=AppUpdater.status(MainActivity.this);
+    if(!state.optBoolean("available",false))state=AppUpdater.check(MainActivity.this,true);
+    if(!state.optBoolean("available",false))return;
+    final String version=state.optString("version","");
+    final String stage=state.optString("state","idle");
+    runOnUiThread(()->{
+     if(fallbackDialogShown||isFinishing()||isDestroyed())return;
+     fallbackDialogShown=true;
+     if("ready".equals(stage)||"permission".equals(stage)){installDownloadedUpdate(null);return;}
+     new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
+      .setTitle("TYMVERA "+version+" available")
+      .setMessage("A newer version is ready to download and install inside TYMVERA.")
+      .setPositiveButton("Update now",(d,w)->updates.execute(()->{
+       try{AppUpdater.start(MainActivity.this);runOnUiThread(()->watchUpdate());}catch(Exception ignored){}
+      }))
+      .setNegativeButton("Not now",null)
+      .show();
+    });
+   }catch(Exception ignored){}
+  });
+ }
  private void watchUpdate(){if(updatePolling||isFinishing())return;updatePolling=true;pollUpdate();}
  private void pollUpdate(){
   if(isFinishing()||isDestroyed()){updatePolling=false;return;}

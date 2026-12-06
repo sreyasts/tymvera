@@ -14,7 +14,10 @@ if (!fs.existsSync(path.join(srcDist, 'index.html'))) {
 }
 
 fs.rmSync(targetWeb, { recursive: true, force: true });
-fs.cpSync(srcDist, targetWeb, { recursive: true });
+fs.cpSync(srcDist, targetWeb, {
+  recursive: true,
+  filter: (src) => path.basename(src) !== 'downloads',
+});
 
 fs.mkdirSync(targetAssets, { recursive: true });
 for (const file of ['icon.ico', 'icon.png', 'icon-192.png', 'notification-logo.png', 'favicon-32.png']) {
