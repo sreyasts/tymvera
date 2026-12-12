@@ -269,6 +269,17 @@ export function dayStats(blocks) {
 export function completionFraction(block) {
   return Math.max(block.completed ? 1 : 0, Math.max(0, Number(block.actualMinutes) || 0) / Math.max(1, block.duration));
 }
+export function toggleCompletion(plan, date, id) {
+  const block = blocksForDay(plan, date).find(row => row.id === id);
+  if (!block) return plan;
+  const updated = {
+    ...block, completed: !block.completed, customized: true,
+    actualMinutes: block.actualMinutes ?? (block.completed ? block.duration : 0),
+    updatedAt: stamp(),
+  };
+  return { ...plan, days: { ...plan.days, [date]: { ...plan.days[date], [id]: updated } } };
+}
+
 export function recordTaskTime(plan, date, id, minutes) {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440)
     throw new Error('Choose a time between 0 and 24 hours.');

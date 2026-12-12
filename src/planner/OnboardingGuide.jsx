@@ -72,13 +72,13 @@ export const TOUR_STEPS = [
   {
     target: '[data-tour="first-complete"]',
     title: "Tap to complete",
-    body: "Tap any block's circle or name to mark it 100% done. Your daily score updates instantly.",
+    body: "Tap the circle to mark a block done. Your time stays separate.",
     actionHint: "Tap the circle or press Next",
   },
   {
     target: '[data-tour="first-log-time"]',
     title: "Log partial or extra time",
-    body: "Did half a session or went overtime? Tap Log time — extra minutes earn bonus points above 100%.",
+    body: "Tap Log time for the minutes you spent. Open Progress to compare your week and plan tomorrow.",
   },
   {
     target: '[data-tour="first-edit"]',

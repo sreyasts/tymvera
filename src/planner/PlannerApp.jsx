@@ -14,7 +14,7 @@ import {
   TRACKING_START,
   renameTask,
   taskKey,
-  WEIGHTS, taskWeight, blockEnd, automaticTemplate, recordTaskTime, completionFraction,
+  WEIGHTS, taskWeight, blockEnd, automaticTemplate, recordTaskTime, toggleCompletion,
 } from "./model";
 import {
   authMessage,
@@ -23,6 +23,8 @@ import {
   logOut,
   observeUser,
 } from "./cloud";
+import TimeReview from "./TimeReview";
+import { addToTomorrow, durationLabel, nextSession } from "./review";
 import { readGuestPlan, usePlanner } from "./usePlanner";
 import { parsePlannerBackup } from "./backups";
 const RoutineVersions = lazy(() => import("./RoutineVersions"));
@@ -37,7 +39,6 @@ import {
   progressSeries,
   groupProgress,
   taskNames,
-  taskTotals,
 } from "./progress";
 import "./planner.css";
 
@@ -198,7 +199,7 @@ export default function PlannerApp() {
         <section className="sign-in-content" aria-labelledby="sign-in-title">
           <span className="wordmark"><Brand /></span>
           <h1 id="sign-in-title">Sign in to Tymvera</h1>
-          <p>Connect Google to set up your timetable and keep your progress across devices.</p>
+          <p>See where your study, gym and sleep hours go. Sign in with Google to keep your timetable across devices.</p>
           <GoogleButton busy={busy} onClick={login} />
           {authError && <p className="error-text" role="alert">{authError}</p>}
           <UpdateNotice controller={nativeUpdates} />
@@ -239,9 +240,9 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
   useEffect(() => {
     if (editor) setMessage(null);
   }, [editor]);
-  const [range, setRange] = useState(90);
+  const [range, setRange] = useState(7);
   const [selectedTask, setSelectedTask] = useState("");
-  const [progressMetric, setProgressMetric] = useState("completion");
+  const [progressMetric, setProgressMetric] = useState("time");
   const [historyLimit, setHistoryLimit] = useState(31);
   const [manageVersions, setManageVersions] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -299,11 +300,11 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
       } catch {}
     }
   }, [plan, uid]);
-  const nextBlock = date >= today && blocks.find((block) => !block.completed);
-  const stats = useMemo(
-    () => ({ ...dayStats(blocks), minutes: plan ? (progressSeries(plan, 1, "", date)[0]?.minutes || 0) : 0 }),
-    [blocks, plan, date],
-  );
+  const [clock, setClock] = useState(() => new Date());
+  const next = nextSession(blocks, date === today ? clock.getHours() * 60 + clock.getMinutes() : -1);
+  const nextBlock = date >= today && next.block;
+  const stats = dayStats(blocks);
+  const completedPercent = stats.total ? Math.floor(stats.done * 100 / stats.total) : 0;
   const overnight = useMemo(
     () => (plan ? blocksForDay(plan, shiftDate(date, -1)).filter((b) => blockEnd(b)?.nextDay) : []),
     [plan, date],
@@ -332,6 +333,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
   }, []);
   useEffect(() => {
     const timer = setInterval(() => {
+      setClock(new Date());
       if (date === today && dateKey() !== today) setDate(dateKey());
     }, 30000);
     return () => clearInterval(timer);
@@ -360,11 +362,52 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
   function notify(text, undo) {
     setMessage({ text, undo });
   }
+  function openWeek() {
+    setRange(7);
+    setSelectedTask("");
+    setProgressMetric("time");
+    setHistoryLimit(31);
+    setEditor(null);
+    setMessage(null);
+    setTab("progress");
+    window.scrollTo(0, 0);
+  }
   function logTime(block, minutes, targetDate = date) {
-    change(p=>recordTaskTime(p,targetDate,block.id,minutes));
+    change(p => recordTaskTime(p, targetDate, block.id, minutes));
+    if (minutes && targetDate >= shiftDate(today, -6) && targetDate <= today) {
+      setMessage({ text: `${durationLabel(minutes)} logged`, review: true });
+    } else {
+      notify(minutes ? `${durationLabel(minutes)} logged` : "Time cleared");
+    }
   }
   function toggle(block, targetDate = date) {
-    logTime(block,block.completed ? 0 : block.duration,targetDate);
+    change(p => toggleCompletion(p, targetDate, block.id));
+    if (!block.completed && !block.actualMinutes) notify("Done. Use Log time to record minutes.");
+  }
+  function planTomorrow(targetDate, values) {
+    const id = newId();
+    let added;
+    change(current => {
+      const updated = addToTomorrow(current, targetDate, { ...values, id });
+      added = updated.days[targetDate]?.[id];
+      return updated;
+    });
+    if (!added) {
+      notify("Your plan changed. Choose another time.");
+      return;
+    }
+    setDate(targetDate);
+    showSelectedDay();
+    window.scrollTo(0, 0);
+    notify(`${durationLabel(values.duration)} of ${values.name} added to tomorrow`, () => {
+      change(current => {
+        const rows = current.days[targetDate];
+        if (rows?.[id]?.updatedAt !== added.updatedAt) return current;
+        return { ...current, days: { ...current.days, [targetDate]: {
+          ...rows, [id]: { ...added, deleted: true, updatedAt: stamp() },
+        } } };
+      });
+    });
   }
   function saveBlock(values) {
     const existing = editor?.block;
@@ -403,7 +446,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
         start: values.start,
         duration: values.duration,
                 weight: values.weight,
-        completed: values.actualMinutes !== null ? values.actualMinutes >= values.duration : existing?.completed || false,
+        completed: existing?.completed || false,
         updatedAt: stamp(),
         deleted: false,
         customized: !values.days.length,
@@ -554,12 +597,12 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
               offline: "Offline · saved on this device",
               error: "Google sync needs attention",
             }[cloudStatus];
-  const series = plan ? progressSeries(plan, range, selectedTask, today) : [];
+  const series = tab === "progress" && plan ? progressSeries(plan, range, selectedTask, today) : [];
   const dates = series.map((d) => d.date);
   const chartSeries = groupProgress(series);
   const completionScale = Math.max(100,...chartSeries.map(d=>d.percent));
   const names = plan ? taskNames(plan) : [];
-  const totals = plan ? taskTotals(plan, dates) : [];
+
   const totalDone = series.reduce((sum, d) => sum + d.done, 0),
     totalPlanned = series.reduce((sum, d) => sum + d.total, 0);
   const totalMinutes = series.reduce((sum, d) => sum + d.minutes, 0);
@@ -603,6 +646,8 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
             className={tab === id ? "active" : ""}
             onClick={() => {
               setTab(id);
+              setMessage(null);
+              window.scrollTo(0, 0);
               setManageVersions(false);
               setEditor(null);
             }}
@@ -764,22 +809,22 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       <strong>
                         {stats.done} of {stats.total} blocks complete
                       </strong>
-                      <span>{stats.percent}%</span>
+                      <span>{completedPercent}%</span>
                     </div>
                     <div
                       className="completion-track"
                       role="progressbar"
                       aria-label="Blocks completed"
-                      aria-valuenow={stats.percent}
+                      aria-valuenow={completedPercent}
                       aria-valuemin={0}
-                      aria-valuemax={Math.max(100,stats.percent)}
-                      aria-valuetext={`${stats.percent}% of weighted plan`}
+                      aria-valuemax={100}
+                      aria-valuetext={`${completedPercent}% of blocks complete`}
                     >
-                      <span style={{ width: `${Math.min(100,stats.percent)}%` }} />
+                      <span style={{ width: `${Math.min(100,completedPercent)}%` }} />
                     </div>
                     {nextBlock && (
                       <p className="next-block">
-                        <span>First unfinished</span>
+                        <span>{next.label}</span>
                         <strong>{nextBlock.name}</strong>
                         <span>{nextBlock.start && blockEnd(nextBlock) ? `${timeLabel(nextBlock.start)} to ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}` : "Anytime"}</span>
                       </p>
@@ -845,7 +890,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       <h3 id="setup-title">Give your whole day a shape</h3>
                       <p>Use an editable example with time for commitments, breaks, and yourself.</p>
                       <ul className="setup-preview">
-                        {[STARTER_BLOCKS[0], STARTER_BLOCKS[2], STARTER_BLOCKS[5]].map(([time, name]) => (
+                        {[STARTER_BLOCKS[1], STARTER_BLOCKS[3], STARTER_BLOCKS[4]].map(([time, name]) => (
                           <li key={time}><time>{time}</time><span>{name}</span></li>
                         ))}
                       </ul>
@@ -862,7 +907,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       <button className="text-button" onClick={copyYesterday}>Copy the previous day</button>
                     </div>
                   )}
-                  {date === today && (hasNativeHost() || appBannerDismissed) && blocks.some((block) => block.start && !block.completed) &&
+                  {date === today && hasNativeHost() && blocks.some((block) => block.start && !block.completed) &&
                     <NativeReminders controller={nativeReminders} inline onDownloadApp={setDownloadPlatform} />}
                   <div className="block-list">
                     {blocks.map((block, index)=><PlanTask key={`${date}:${block.id}`} block={block} tourAnchor={index===0} onToggle={()=>{toggle(block); if(index===0 && spotlightStep===0) setSpotlightStep(1);}} onEdit={()=>setEditor({block})} onLog={minutes=>logTime(block,minutes)}/>)}
@@ -889,7 +934,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                     <p>
                       {range === "lifetime"
                         ? `Your lifetime record starts ${formatDate(plan.trackingStart || TRACKING_START, { month: "long", day: "numeric", year: "numeric" })}. `
-                        : range === 'recovered' ? 'Your earlier recorded days, preserved separately from the new lifetime record.' : "Your time, across the things that matter to you."}
+                        : range === 'recovered' ? 'Your earlier recorded days, preserved separately from the new lifetime record.' : "Compare your plan with the time you recorded."}
                     </p>
                   </div>
                 </div>
@@ -913,6 +958,8 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                   ))}
                 </div>
                 {Object.keys(plan.days).some(day=>day<TRACKING_START)&&range!=='recovered'&&<p className="fine-print">Your earlier progress is preserved. <button className="text-button" onClick={()=>{setRange('recovered');setHistoryLimit(31);}}>View recovered history</button></p>}
+                <TimeReview key={range + today + selectedTask} plan={plan} dates={dates} selectedTask={selectedTask} today={today}
+                    onSave={planTomorrow} onToday={() => { setDate(today); showSelectedDay(); window.scrollTo(0, 0); }} />
                 <div className="progress-filters">
                   <label className="filter-label">
                     Task
@@ -941,7 +988,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       }
                       onClick={() => setProgressMetric("completion")}
                     >
-                      Completion
+                      Priority points
                     </button>
                     <button
                       aria-pressed={progressMetric === "time"}
@@ -952,6 +999,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                     </button>
                   </div>
                 </div>
+                {(progressMetric === "time" ? totalMinutes > 0 : totalPlanned > 0) && (
                 <section className="progress-section">
                   <h2>
                     {progressMetric === "completion"
@@ -960,20 +1008,20 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                   </h2>
                   <p>
                     {progressMetric === "completion"
-                      ? "Partial time earns the same fraction of a task’s points. Completion uses priority points: Low 1, Medium 2, High 3, Very high 4. Extra time earns extra points above 100%. A full-completion tap gives the task its planned points."
-                      : "Completing a block logs its planned minutes. Edit the block to enter the actual time you spent."}
+                      ? "Partial time earns the same fraction of a task’s points. Priority points use these weights: Low 1, Medium 2, High 3, Very high 4. Extra time earns extra points above 100%. A full-completion tap gives the task its planned points."
+                      : "Logged time includes overnight minutes on the day they happened."}
                   </p>
                   <div
                     className={`bar-chart ${chartSeries.length > 7 ? "days-28" : ""}`}
                     role="img"
-                    aria-label={`${progressMetric === "time" ? "Logged minutes" : "Completion rate"} over the selected period. Exact values are in the daily table.`}
+                    aria-label={`${progressMetric === "time" ? "Logged minutes" : "Priority points"} over the selected period. Exact values are in the daily table.`}
                   >
                     {chartSeries.map((d, i) => (
                       <div className="chart-column" key={d.date}>
                         <span className="chart-value">
                           {chartSeries.length <= 14
                             ? progressMetric === "time"
-                              ? `${Math.round(d.minutes)}m`
+                              ? (d.minutes ? durationLabel(d.minutes) : "–")
                               : `${d.percent}%`
                             : ""}
                         </span>
@@ -1007,42 +1055,8 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       : "Height = logged minutes."}
                   </p>
                 </section>
-                {!selectedTask && totals.length > 0 && (
-                  <section className="history-section">
-                    <h2>Time by task</h2>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Task</th>
-                          <th>Time logged</th>
-                          <th>Done</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {totals.map((t) => (
-                          <tr key={t.key}>
-                            <th>
-                              <button
-                                className="text-button"
-                                onClick={() => {
-                                  setSelectedTask(t.key);
-                                  setProgressMetric("time");
-                                }}
-                              >
-                                {t.name}
-                              </button>
-                            </th>
-                            <td>
-                              {Math.floor(t.minutes / 60)}h{" "}
-                              {Math.round(t.minutes % 60)}m
-                            </td>
-                            <td>{t.done}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </section>
                 )}
+
                 <section className="history-section">
                   <h2>Daily record</h2>
                   <table>
@@ -1081,7 +1095,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                               </button>
                             </th>
                             <td>
-                              {d.total ? `${d.done} / ${d.total} · ${d.percent}%` : "No plan"}
+                              {d.total ? `${d.done} / ${d.total}` : "No plan"}
                             </td>
                             <td>
                               {d.minutes
@@ -1203,7 +1217,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                     Sign out
                   </button>
                 </section>
-                <details className="settings-section utility-settings"><summary>Progress rules</summary><p>Priority points determine completion, independently of task length. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></details>
+                <details className="settings-section utility-settings"><summary>Progress rules</summary><p>Completion counts checked blocks. Priority points also reward partial and extra time. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></details>
                 <NativeUpdates controller={nativeUpdates}/>
                 <section className="settings-section">
                   <h2>Appearance</h2>
@@ -1351,6 +1365,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
       {message && (
         <div className="toast" role="status">
           <span>{message.text}</span>
+          {message.review && <button onClick={openWeek}>Review week</button>}
           {message.undo && (
             <button
               onClick={() => {
@@ -1370,12 +1385,11 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
   );
 }
 
-const durationLabel = minutes => `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? ` ${minutes % 60}m` : ''}`.trim() || '0m';
 function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, onLog}) {
   const [open,setOpen]=useState(false);
   useBackLayer(open,()=>setOpen(false));
   const [hours,setHours]=useState(0),[minutes,setMinutes]=useState(0),[error,setError]=useState('');
-  const logged=block.actualMinutes || 0;
+  const logged = block.actualMinutes ?? (block.completed ? block.duration : 0);
   const end=blockEnd(block);
   function begin() {
     setHours(Math.floor(logged/60)); setMinutes(logged%60); setError(''); setOpen(!open);
@@ -1384,7 +1398,7 @@ function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, o
     if (!Number.isInteger(value) || value<0 || value>1440) {setError('Choose a time between 0 and 24 hours.');return;}
     onLog(value);setOpen(false);setError('');
   }
-  const status=completionFraction(block)>1 ? `${Math.round(completionFraction(block)*100)}% of planned time` : block.completed ? 'Fully completed' : logged ? `${Math.round(completionFraction(block)*100)}% of planned time` : '';
+  const status = logged > block.duration ? durationLabel(logged - block.duration) + " over plan" : "logged";
   return <div className="block-entry">
     <article className={`block-row ${block.completed ? 'is-complete' : ''}`}>
       <button data-tour={tourAnchor ? 'first-complete' : undefined} className="completion-button" role="checkbox" aria-checked={!!block.completed} aria-label={`${block.completed ? 'Undo completion of' : 'Complete'} ${block.name}${overnight?' from last night':''}`} onClick={onToggle}>{block.completed && <Icon name="check" size={23}/>}</button>
@@ -1393,7 +1407,7 @@ function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, o
           <span className="block-name">{block.name}</span>
           <span className="block-meta">{timeLabel(block.start)}{end ? ` – ${timeLabel(end.time)}${overnight?' · started yesterday':end.nextDay?' next day':''}` : ` · ${durationLabel(block.duration)}`} · {WEIGHTS.find(([value])=>value===taskWeight(block))?.[1]} priority</span>
         </button>
-        {status && <p className="task-status">{durationLabel(logged)} / {durationLabel(block.duration)} · {status}</p>}
+        {logged > 0 && <p className="task-status">{durationLabel(logged)} / {durationLabel(block.duration)} · {status}</p>}
         <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button></div>
       </div>
       {onEdit && <button data-tour={tourAnchor ? 'first-edit' : undefined} className="edit-button" aria-label={`Edit block ${block.name}`} onClick={onEdit}><Icon name="edit" size={18}/></button>}
@@ -1402,7 +1416,7 @@ function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, o
       <p>How much time did you spend? <span className="fine-print">Planned: {durationLabel(block.duration)}</span></p>
       <div className="form-columns"><label>Hours<input autoFocus type="number" inputMode="numeric" required min="0" max="24" step="1" value={hours} onChange={e=>setHours(e.target.value)}/></label><label>Minutes<input type="number" inputMode="numeric" required min="0" max="59" step="1" value={minutes} onChange={e=>setMinutes(e.target.value)}/></label></div>
       <div className="button-row">{[...new Set([30,60,120].filter(n=>n<block.duration))].map(n=><button type="button" className="secondary compact" key={n} onClick={()=>save(n)}>{durationLabel(n)}</button>)}<button type="button" className="secondary compact" onClick={()=>save(block.duration)}>Full {durationLabel(block.duration)}</button></div>
-      <p className="fine-print">Saving replaces the recorded time. Time earns proportional progress, including extra credit above 100%.</p>
+      <p className="fine-print">Enter the total for this session. Checking or unchecking the block keeps these minutes.</p>
       {error && <p role="alert" className="error-text">{error}</p>}
       <div className="button-row"><button className="primary compact" type="submit">Save time</button><button type="button" className="text-button" onClick={()=>setOpen(false)}>Cancel</button></div>
     </form>}
@@ -1526,8 +1540,7 @@ function BlockEditor({
             onChange={(e) => setActualMinutes(e.target.value)}
           />
           <span>
-            Use the time you actually spent. Planned minutes are used when
-            marking complete without editing.
+            Use the time you actually spent. Completion is separate.
           </span>
         </label>
       )}
