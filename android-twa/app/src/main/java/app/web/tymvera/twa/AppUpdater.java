@@ -157,6 +157,8 @@ final class AppUpdater {
    Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP).setData(Uri.parse("tymvera-update:"+id));
    PendingIntent tap=PendingIntent.getActivity(c,READY_NOTIFICATION,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    String ver=new JSONObject(prefs(c).getString("selected","{}")).optString("version",candidate(c).optString("version"));
+   if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+       != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
    NotificationManagerCompat.from(c).notify(READY_NOTIFICATION,new NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_tymvera_monochrome).setLargeIcon(ReminderStore.brandLogo(c)).setColor(0xff356b50).setContentTitle("TYMVERA update ready").setContentText("Tap to install "+ver).setContentIntent(tap).setAutoCancel(true).build());
   }catch(Exception ignored){}
  }

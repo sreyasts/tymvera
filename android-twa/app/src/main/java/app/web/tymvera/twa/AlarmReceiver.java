@@ -61,6 +61,9 @@ public class AlarmReceiver extends BroadcastReceiver {
                     .setFullScreenIntent(pendingIntent, true)
                     .setContentIntent(pendingIntent);
 
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             NotificationManagerCompat.from(context).notify("alarm", requestCode, builder.build());
         } catch (Exception e) {
             e.printStackTrace();

@@ -70,7 +70,7 @@ export const observeUser = (callback, onError) => {
   };
 };
 export const finishRedirect = async () => {
-  if (hasNativeAndroid()) return null;
+  if (hasNativeAndroid() || !navigator.onLine) return null;
   const { auth, getRedirectResult } = await authSDK();
   return getRedirectResult(auth);
 };
@@ -82,7 +82,7 @@ export const logOut = async () => {
 export async function logIn() {
   if (!navigator.onLine)
     throw new Error(
-      "Connect to the internet to sign in. Your blocks still work offline.",
+      "Connect to the internet to sign in with Google.",
     );
   const { auth, GoogleAuthProvider, signInWithCredential, signInWithPopup, signInWithRedirect } = await authSDK();
   if (hasNativeAndroid()) {
@@ -252,6 +252,8 @@ export function authMessage(error) {
     "auth/cancelled-popup-request": "A sign-in window is already open.",
     "auth/unauthorized-domain":
       "This preview address is not authorized for Google sign-in. Use tymvera.web.app or authorize this domain in Firebase Authentication.",
+    "auth/internal-error":
+      "Google sign-in is unavailable. Check your connection and try again.",
     "auth/network-request-failed":
       "Google could not be reached. Check your connection and try again.",
     "permission-denied":

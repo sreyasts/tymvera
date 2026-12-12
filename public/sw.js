@@ -9,13 +9,12 @@
  * - Push & local notification click lifecycle handling
  */
 
-const CACHE_NAME = 'tymvera-v47-core';
-const RUNTIME_CACHE = 'tymvera-v47-runtime';
+const CACHE_NAME = 'tymvera-__BUILD_ID__-core';
+const RUNTIME_CACHE = 'tymvera-__BUILD_ID__-runtime';
 
-// Critical assets to precache on installation for guaranteed offline execution
+// Vite supplies every chunk, including lazy Firebase and routine modules.
+const BUILD_ASSETS = [/* build-assets */];
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/logo-96.png?v=5',
   '/favicon-32.png',
@@ -26,52 +25,19 @@ const PRECACHE_ASSETS = [
   '/icon-maskable-192.png',
   '/icon-maskable-512.png',
   '/apple-touch-icon.png',
-  '/icon.png',
-  '/favicon-32.png'
+  '/icon.png'
 ];
 
-// Install: precache critical assets + dynamic Vite bundles
+// Keep the previous worker active if a required file fails to download.
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      // 1. Precache explicit static assets
-      await Promise.all(
-        PRECACHE_ASSETS.map(async (url) => {
-          try {
-            const response = await fetch(url, { cache: 'no-cache' });
-            if (response && (response.ok || response.type === 'opaque')) {
-              await cache.put(url, response);
-            }
-          } catch (err) {
-            console.warn('[TYMVERA SW] Precache warning for ' + url + ':', err);
-          }
-        })
-      );
-
-      // 2. Dynamically scan /index.html to precache hashed Vite bundles (/assets/*.js, /assets/*.css)
-      try {
-        const indexRes = await fetch('/index.html', { cache: 'no-cache' });
-        if (indexRes && indexRes.ok) {
-          const htmlText = await indexRes.text();
-          const matches = htmlText.match(/(?:src|href)="(\/assets\/[^"]+)"/g) || [];
-          for (const match of matches) {
-            const assetUrl = match.replace(/^(?:src|href)="/, '').replace(/"$/, '');
-            try {
-              const res = await fetch(assetUrl, { cache: 'no-cache' });
-              if (res && res.ok) {
-                await cache.put(assetUrl, res);
-                console.log('[TYMVERA SW] Precached dynamic asset bundle:', assetUrl);
-              }
-            } catch (e) {
-              console.warn('[TYMVERA SW] Failed to precache dynamic asset:', assetUrl, e);
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('[TYMVERA SW] Failed to scan /index.html for dynamic assets:', err);
-      }
-    }).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(['/index.html', ...BUILD_ASSETS].map(
+      (url) => new Request(url, { cache: 'reload' }),
+    ));
+    await Promise.allSettled(PRECACHE_ASSETS.map((url) => cache.add(url)));
+    await self.skipWaiting();
+  })());
 });
 
 // Activate: clean up older cache versions and claim clients immediately
@@ -80,7 +46,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME && key !== RUNTIME_CACHE) {
+          if (key.startsWith('tymvera-') && key !== CACHE_NAME && key !== RUNTIME_CACHE) {
             console.log('[TYMVERA SW] Evicting legacy cache:', key);
             return caches.delete(key);
           }
@@ -101,8 +67,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept or cache large native app binary downloads
-  if (url.origin === self.location.origin && url.pathname.startsWith('/downloads/')) {
+  // Bypass Firebase auth handlers and installer downloads
+  if (url.origin === self.location.origin && (url.pathname.startsWith('/__/') || url.pathname.startsWith('/downloads/'))) {
     return;
   }
 

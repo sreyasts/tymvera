@@ -73,7 +73,7 @@
   <!-- PWA Offline Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
-      if (window.NativeAndroid || window.NativeWindows) {
+      if (window.NativeAndroid || window.NativeWindows || '%MODE%' === 'development') {
         navigator.serviceWorker.getRegistrations().then(function(regs) {
           regs.forEach(function(reg) { reg.unregister(); });
         }).catch(function() {});

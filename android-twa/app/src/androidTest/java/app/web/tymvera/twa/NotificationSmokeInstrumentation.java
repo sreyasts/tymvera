@@ -15,9 +15,32 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
  private String js(android.webkit.WebView web,String script)throws Exception{java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);String[] result={""};runOnMainSync(()->web.evaluateJavascript(script,value->{result[0]=value;done.countDown();}));check(done.await(10,java.util.concurrent.TimeUnit.SECONDS),"JavaScript response timed out");return result[0];}
  private void waitFor(android.webkit.WebView web,String expression)throws Exception{long until=System.currentTimeMillis()+30000;while(System.currentTimeMillis()<until){if("true".equals(js(web,expression)))return;Thread.sleep(100);}throw new AssertionError("Page condition failed: "+expression);}
  private void back(MainActivity activity,android.webkit.WebView web,String text)throws Exception{runOnMainSync(()->activity.getOnBackPressedDispatcher().onBackPressed());waitFor(web,"document.querySelector('h1')?.textContent.includes("+JSONObject.quote(text)+")");check(!activity.isFinishing(),"Back closed the app");}
+ private android.webkit.WebView findWebView(android.view.View view) {
+  if (view instanceof android.webkit.WebView) return (android.webkit.WebView) view;
+  if (view instanceof android.view.ViewGroup) {
+   android.view.ViewGroup group = (android.view.ViewGroup) view;
+   for (int i = 0; i < group.getChildCount(); i++) {
+    android.webkit.WebView child = findWebView(group.getChildAt(i));
+    if (child != null) return child;
+   }
+  }
+  return null;
+ }
+ private android.webkit.WebView plannerView(MainActivity activity) {
+  java.util.concurrent.atomic.AtomicReference<android.webkit.WebView> result = new java.util.concurrent.atomic.AtomicReference<>();
+  runOnMainSync(() -> result.set(findWebView(activity.findViewById(android.R.id.content))));
+  if (result.get() == null) throw new AssertionError("Planner WebView missing");
+  return result.get();
+ }
+ private void authGate()throws Exception{
+  MainActivity activity=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  android.webkit.WebView web=plannerView(activity);
+  waitFor(web,"document.querySelector('h1')?.textContent==='Sign in to Tymvera'");
+  check("true".equals(js(web,"!!document.querySelector('.google-button')&&!document.querySelector('nav')")),"Expected Google sign-in before the planner");
+ }
  private void navigation()throws Exception{
   MainActivity activity=(MainActivity)startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-  android.webkit.WebView web=(android.webkit.WebView)((android.view.ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0);
+  android.webkit.WebView web=plannerView(activity);
   waitFor(web,"typeof window.__tymveraHandleBack==='function'&&!!document.querySelector('nav button')");
   js(web,"[...document.querySelectorAll('nav button')].find(b=>b.textContent.trim()==='Progress').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('progress')");
   js(web,"[...document.querySelectorAll('nav button')].find(b=>b.textContent.trim()==='Account').click()");waitFor(web,"document.querySelector('h1')?.textContent.includes('Your space')");
@@ -62,6 +85,8 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
  private Notification awaitNotification(Context c,int id,boolean large)throws Exception{long until=System.currentTimeMillis()+5000;Notification n=null;while(System.currentTimeMillis()<until){n=find(c,id);if(n!=null&&(!large||n.getLargeIcon()!=null))return n;Thread.sleep(50);}return n;}
  @Override public void onStart(){
   if("updateDownload".equals(mode)||"updateVerify".equals(mode)){Bundle result=new Bundle();try{if(mode.equals("updateDownload"))updateDownload();else updateVerify();result.putString("stream","PASS "+mode+"\n");finish(Activity.RESULT_OK,result);}catch(Throwable e){result.putString("stream","FAIL "+mode+": "+e+"\n");finish(Activity.RESULT_CANCELED,result);}return;}
+
+  if("authGate".equals(mode)){Bundle result=new Bundle();try{authGate();result.putString("stream","PASS Google sign-in required before native planner.\n");finish(Activity.RESULT_OK,result);}catch(Throwable e){result.putString("stream","FAIL native sign-in gate: "+e+"\n");finish(Activity.RESULT_CANCELED,result);}return;}
 
   if("navigation".equals(mode)){Bundle result=new Bundle();try{navigation();result.putString("stream","PASS native Back: presets -> Account -> Progress -> Today; root exit allowed only after history.\n");finish(Activity.RESULT_OK,result);}catch(Throwable e){result.putString("stream","FAIL native Back: "+e+"\n");finish(Activity.RESULT_CANCELED,result);}return;}
   Context c=getTargetContext();Bundle result=new Bundle();String id="";int code=Activity.RESULT_OK;

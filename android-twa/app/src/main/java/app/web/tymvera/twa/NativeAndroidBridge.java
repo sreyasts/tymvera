@@ -60,7 +60,7 @@ public class NativeAndroidBridge {
                 NotificationChannel alarmChannel = new NotificationChannel(
                         CHANNEL_ALARMS,
                         "Schedule & Wake Alarms",
-                        NotificationManager.IMPORTANCE_MAX
+                        NotificationManager.IMPORTANCE_HIGH
                 );
                 alarmChannel.setDescription("Audible and tactile alarms for scheduled wake times and routines");
                 alarmChannel.enableLights(true);

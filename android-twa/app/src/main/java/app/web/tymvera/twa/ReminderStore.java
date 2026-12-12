@@ -81,7 +81,11 @@ public final class ReminderStore {
   PendingIntent click=PendingIntent.getActivity(c,date.hashCode(),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   return new NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_tymvera_monochrome).setLargeIcon(brandLogo(c)).setColor(android.graphics.Color.rgb(53,107,80)).setSubText("TYMVERA").setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(click).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).build();
  }
- static void test(Context c){channel(c);if(!notificationsEnabled(c))throw new SecurityException("Notifications are blocked");String date=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());NotificationManagerCompat.from(c).notify(923401,notification(c,"TYMVERA · Test reminder","Notifications are working. Android controls the light or dark appearance.",date));}
+ static void test(Context c){
+  channel(c);
+  if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+      != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new SecurityException("Allow notifications in Android Settings.");
+  if(!notificationsEnabled(c))throw new SecurityException("Notifications are blocked");String date=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());NotificationManagerCompat.from(c).notify(923401,notification(c,"TYMVERA · Test reminder","Notifications are working. Android controls the light or dark appearance.",date));}
  static void catchUp(Context c)throws JSONException{
   if(!prefs(c).getBoolean("enabled",true)||!notificationsEnabled(c))return;
   JSONArray rows=new JSONArray(prefs(c).getString("scheduled_rows","[]"));List<String> ids=new ArrayList<>(),names=new ArrayList<>();long now=System.currentTimeMillis();

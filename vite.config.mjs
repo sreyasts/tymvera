@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -29,7 +30,12 @@ export default defineConfig({
     react(),
     {
       name: "planner-public-assets",
-      generateBundle() {
+      generateBundle(_, bundle) {
+        const offlineAssets = Object.keys(bundle)
+          .filter((name) => /^assets\/.*\.(js|css|woff2)$/.test(name))
+          .sort()
+          .map((name) => "/" + name);
+        const buildId = createHash("sha256").update(JSON.stringify(offlineAssets)).digest("hex").slice(0, 16);
         const root = fileURLToPath(new URL("./public/", import.meta.url));
         const emit = (directory, prefix = "") => {
           for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -42,7 +48,11 @@ export default defineConfig({
               this.emitFile({
                 type: "asset",
                 fileName,
-                source: readFileSync(filePath),
+                source: fileName === "sw.js"
+                  ? readFileSync(filePath, "utf8")
+                      .replace("/* build-assets */", JSON.stringify(offlineAssets).slice(1, -1))
+                      .replaceAll("__BUILD_ID__", buildId)
+                  : readFileSync(filePath),
               });
           }
         };
@@ -98,6 +108,7 @@ export default defineConfig({
   server: {
     port: 3000,
     open: false,
+    watch: { ignored: ["**/android-twa/**/build/**", "**/windows-app/dist/**"] },
   },
   build: {
     outDir: "dist",

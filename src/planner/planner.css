@@ -1358,3 +1358,30 @@ a.inline-link.secondary:hover { background: var(--tint); }
 .starter-add > summary, .personal-block-row > summary { display: list-item; padding: 8px 0; }
 .personal-block-row > summary span { margin-inline-start: 8px; color: var(--muted); }
 .personal-block-row:not([open]) > summary { min-height: 36px; }
+
+.sign-in {
+  min-height: 100svh;
+  align-items: stretch;
+  padding: 24px;
+}
+.sign-in-content {
+  width: min(100%, 420px);
+  margin: auto;
+}
+.sign-in-content h1 {
+  margin: 26px 0 6px;
+  font-size: clamp(24px, 5vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+.sign-in-content > p {
+  margin: 0 0 22px;
+  font-size: 15px;
+}
+.sign-in-content .google-button {
+  width: 100%;
+}
+.sign-in-content .error-text,
+.sign-in-content .update-notice {
+  margin-top: 16px;
+}

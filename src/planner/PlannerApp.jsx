@@ -8,7 +8,6 @@ import {
   shiftDate,
   stamp,
   updateDay,
-  validatePlan,
   reviseRoutine,
   selectDayVersion,
   visibleRoutineVersions,
@@ -24,7 +23,7 @@ import {
   logOut,
   observeUser,
 } from "./cloud";
-import { storageKey, usePlanner } from "./usePlanner";
+import { readGuestPlan, usePlanner } from "./usePlanner";
 import { parsePlannerBackup } from "./backups";
 const RoutineVersions = lazy(() => import("./RoutineVersions"));
 import {useAppBack,useBackLayer} from './navigation';
@@ -114,35 +113,56 @@ function GoogleButton({ busy, onClick }) {
   );
 }
 
-const LAST_UID_KEY = "tymvera_last_uid";
-function readLastUid() {
-  try {
-    return localStorage.getItem(LAST_UID_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-
 export default function PlannerApp() {
-  const [cachedUid] = useState(readLastUid);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState("");
   const [busy, setBusy] = useState(false);
+  const nativeUpdates = useNativeUpdates();
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("tymvera_appearance") || "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      if (hasNativeHost()) nativeRequest("appearance", {
+        dark: document.documentElement.dataset.theme === "dark",
+      }).catch(() => {});
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute(
+          "content",
+          document.documentElement.dataset.theme === "dark"
+            ? "#181b19"
+            : "#f8f9f5",
+        );
+    };
+    apply();
+    media.addEventListener("change", apply);
+    try {
+      localStorage.setItem("tymvera_appearance", theme);
+    } catch {}
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
   useEffect(() => {
     const unsub = observeUser(
       (next) => {
-        try {
-          if (next?.uid) localStorage.setItem(LAST_UID_KEY, next.uid);
-          else localStorage.removeItem(LAST_UID_KEY);
-        } catch {}
         setUser(next);
+        if (next) setAuthError("");
         setAuthReady(true);
         setBusy(false);
       },
       (err) => {
+        setUser(null);
         setAuthError(authMessage(err));
         setAuthReady(true);
+        setBusy(false);
       },
     );
     finishRedirect().catch((err) => {
@@ -152,6 +172,7 @@ export default function PlannerApp() {
     return unsub;
   }, []);
   async function login() {
+    if (busy) return;
     setBusy(true);
     setAuthError("");
     try {
@@ -162,23 +183,44 @@ export default function PlannerApp() {
       setBusy(false);
     }
   }
-  const effectiveUid = authReady ? (user?.uid || "") : cachedUid;
-  const cloudEnabled = authReady && !!user?.uid;
+  if (!authReady)
+    return (
+      <main className="boot" aria-busy="true">
+        <span className="wordmark">
+          <Brand />
+        </span>
+        <p>Opening your day…</p>
+      </main>
+    );
+  if (!user?.uid || user.isAnonymous) {
+    return (
+      <main className="boot sign-in">
+        <section className="sign-in-content" aria-labelledby="sign-in-title">
+          <span className="wordmark"><Brand /></span>
+          <h1 id="sign-in-title">Sign in to Tymvera</h1>
+          <p>Connect Google to set up your timetable and keep your progress across devices.</p>
+          <GoogleButton busy={busy} onClick={login} />
+          {authError && <p className="error-text" role="alert">{authError}</p>}
+          <UpdateNotice controller={nativeUpdates} />
+        </section>
+      </main>
+    );
+  }
   return (
     <Workspace
-      key={effectiveUid || "guest"}
-      uid={effectiveUid}
-      cloudEnabled={cloudEnabled}
+      key={user.uid}
       user={user}
-      login={login}
-      busy={busy}
       authError={authError}
       setAuthError={setAuthError}
+      nativeUpdates={nativeUpdates}
+      theme={theme}
+      setTheme={setTheme}
     />
   );
 }
 
-function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthError }) {
+function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setTheme }) {
+  const uid = user.uid;
   const {
     plan,
     change,
@@ -188,9 +230,8 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
     clearError,
     retry,
     online,
-  } = usePlanner(uid, cloudEnabled);
-  const nativeReminders = useNativeReminders(plan,user?.uid);
-  const nativeUpdates=useNativeUpdates();
+  } = usePlanner(uid);
+  const nativeReminders = useNativeReminders(plan, user.uid);
   const [tab, setTab] = useState("today");
   const [date, setDate] = useState(() => {const value=new URLSearchParams(location.search).get("date"); return /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value : dateKey();});
   const [editor, setEditor] = useState(null);
@@ -231,13 +272,6 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
     setTab(previous.tab);setDate(previous.date);setManageVersions(previous.manageVersions);setEditor(null);
   });
   useBackLayer(!!editor,()=>setEditor(null));
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("tymvera_appearance") || "system";
-    } catch {
-      return "system";
-    }
-  });
   const [showLoadingText, setShowLoadingText] = useState(false);
   useEffect(() => {
     if (plan || localStatus === "error") {
@@ -274,41 +308,17 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
     () => (plan ? blocksForDay(plan, shiftDate(date, -1)).filter((b) => blockEnd(b)?.nextDay) : []),
     [plan, date],
   );
-  const [guestAvailable, setGuestAvailable] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey()));
-      return !!(
-        Object.keys(saved?.plan?.days || {}).length ||
-        Object.keys(saved?.plan?.routines || {}).length
-      );
-    } catch {
-      return false;
-    }
-  });
+  const [guestPlan, setGuestPlan] = useState(null);
+  const [guestReadError, setGuestReadError] = useState(false);
   useEffect(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
-      if (hasNativeHost()) nativeRequest("appearance", {
-        dark: document.documentElement.dataset.theme === "dark",
-      }).catch(() => {});
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute(
-          "content",
-          document.documentElement.dataset.theme === "dark"
-            ? "#181b19"
-            : "#f8f9f5",
-        );
-    };
-    apply();
-    media.addEventListener("change", apply);
-    try {
-      localStorage.setItem("tymvera_appearance", theme);
-    } catch {}
-    return () => media.removeEventListener("change", apply);
-  }, [theme]);
+    let active = true;
+    readGuestPlan().then((saved) => {
+      if (active) setGuestPlan(saved);
+    }).catch(() => {
+      if (active) setGuestReadError(true);
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     const onNavigate = (event) => {
       const target = event?.detail?.date;
@@ -1138,107 +1148,60 @@ function Workspace({ uid, cloudEnabled, user, login, busy, authError, setAuthErr
                 </section>
                 <NativeReminders controller={nativeReminders} onDownloadApp={setDownloadPlatform} />
                 <section className="settings-section">
-                  <h2>
-                    {user ? "Google account" : "Connect your Google account"}
-                  </h2>
-                  {user ? (
-                    <>
-                      <div className="account-identity">
-                        <div className="avatar">
-                          {(user.displayName || user.email || "G").slice(0, 1)}
-                        </div>
-                        <div>
-                          <strong>
-                            {user.displayName || "Google account"}
-                          </strong>
-                          <p>{user.email}</p>
-                        </div>
-                      </div>
-                      <div className="sync-detail">
-                        <Icon name="cloud" />
-                        <div>
-                          <strong>{status}</strong>
-                          <p>
-                            {cloudStatus === "synced"
-                              ? "The latest sync was acknowledged by Google Cloud Firestore."
-                              : cloudStatus === "offline"
-                                ? "Changes will sync when you reconnect."
-                                : "Your account uses Google Cloud Firestore. Changes stay on this device until sync is confirmed."}
-                          </p>
-                        </div>
-                      </div>
-                      <button className="secondary" onClick={retry}>
-                        Sync now
-                      </button>
-                      {guestAvailable && (
-                        <div className="guest-import">
-                          <p>
-                            A separate plan exists on this device from before
-                            sign-in.
-                          </p>
-                          <button
-                            className="secondary"
-                            onClick={() => {
-                              try {
-                                const guest = JSON.parse(
-                                  localStorage.getItem(storageKey()),
-                                );
-                                change((p) =>
-                                  mergePlans(p, validatePlan(guest.plan)),
-                                );
-                                setGuestAvailable(false);
-                                notify("Device plan added to this account");
-                              } catch {
-                                setImportError(
-                                  "The device plan could not be read.",
-                                );
-                              }
-                            }}
-                          >
-                            Add device plan to this account
-                          </button>
-                        </div>
-                      )}
-                      <button
-                        className="text-button signout"
-                        onClick={async () => {
-                          try {
-                            await logOut();
-                          } catch (err) {
-                            setAuthError(authMessage(err));
-                          }
-                        }}
-                      >
-                        Sign out
-                      </button>
-                    </>
-                  ) : (
-                    <>
+                  <h2>Google account</h2>
+                  <div className="account-identity">
+                    <div className="avatar">
+                      {(user.displayName || user.email || "G").slice(0, 1)}
+                    </div>
+                    <div>
+                      <strong>
+                        {user.displayName || "Google account"}
+                      </strong>
+                      <p>{user.email}</p>
+                    </div>
+                  </div>
+                  <div className="sync-detail">
+                    <Icon name="cloud" />
+                    <div>
+                      <strong>{status}</strong>
                       <p>
-                        Your plan works without an account. Connect Google to
-                        back it up and use it on another device.
+                        {cloudStatus === "synced"
+                          ? "The latest sync was acknowledged by Google Cloud Firestore."
+                          : cloudStatus === "offline"
+                            ? "Changes will sync when you reconnect."
+                            : "Your account uses Google Cloud Firestore. Changes stay on this device until sync is confirmed."}
                       </p>
-                      <GoogleButton busy={busy} onClick={login} />
-                      <p className="fine-print">
-                        Uses your Google account and Google Cloud Firestore. No
-                        access to your Gmail messages, Drive files, or calendar
-                        is requested.
-                      </p>
-                      {window.NativeAndroid && !hasNativeHost() && (
-                        <p className="notice">
-                          Using the old Android app? Open{" "}
-                          <a
-                            href="https://tymvera.web.app"
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            tymvera.web.app in Chrome
-                          </a>{" "}
-                          for Google sign-in.
-                        </p>
-                      )}
-                    </>
+                    </div>
+                  </div>
+                  <button className="secondary" onClick={retry}>
+                    Sync now
+                  </button>
+                  {guestPlan && (
+                    <div className="guest-import">
+                      <p>A plan from before sign-in is saved on this device.</p>
+                      <button className="secondary" onClick={() => {
+                        change((current) => mergePlans(current, guestPlan));
+                        setGuestPlan(null);
+                        notify("Device plan added to this account");
+                      }}>
+                        Add device plan to this account
+                      </button>
+                    </div>
                   )}
+                  {guestReadError &&
+                    <p className="error-text" role="status">The plan from before sign-in could not be read.</p>}
+                  <button
+                    className="text-button signout"
+                    onClick={async () => {
+                      try {
+                        await logOut();
+                      } catch (err) {
+                        setAuthError(authMessage(err));
+                      }
+                    }}
+                  >
+                    Sign out
+                  </button>
                 </section>
                 <details className="settings-section utility-settings"><summary>Progress rules</summary><p>Priority points determine completion, independently of task length. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></details>
                 <NativeUpdates controller={nativeUpdates}/>

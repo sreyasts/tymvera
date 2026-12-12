@@ -11,6 +11,40 @@ const parse = (raw) => {
     return null;
   }
 };
+function readLocalValue(key) {
+  try {
+    return parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+async function readStoredPlan(key) {
+  const local = readLocalValue(key);
+  const stored = await idbGet(key);
+  if (stored?.plan && local?.plan) {
+    return {
+      plan: mergePlans(stored.plan, local.plan),
+      dirty: stored.dirty || local.dirty,
+    };
+  }
+  return local?.plan ? local : stored;
+}
+
+async function readLegacyDevicePlan() {
+  const history = readLocalValue("fo6_history") || await idbGet("fo6_history", {});
+  const presets = readLocalValue("fo6_presets") || await idbGet("fo6_presets", []);
+  return migrateLegacy(history, presets);
+}
+
+export async function readGuestPlan() {
+  const saved = await readStoredPlan(storageKey());
+  const plan = saved?.plan ? validatePlan(saved.plan) : await readLegacyDevicePlan();
+  return [plan.days, plan.routines, plan.templates].some(
+    (records) => Object.keys(records || {}).length > 0,
+  ) ? plan : null;
+}
+
 async function writeIDB(key, value) {
   const db = await initDB();
   try {
@@ -105,33 +139,17 @@ export function usePlanner(uid, cloudEnabled = true) {
     mounted.current = true;
     let alive = true;
     (async () => {
-      let local;
-      try {
-        local = parse(localStorage.getItem(key));
-      } catch {}
-      const stored = await idbGet(key);
-      if (stored?.plan && local?.plan)
-        local = {
-          plan: mergePlans(stored.plan, local.plan),
-          dirty: stored.dirty || local.dirty,
-        };
-      else local ||= stored;
-      let next = emptyPlan();
-      if (local?.plan) {
-        next = validatePlan(local.plan);
-        dirty.current = !!local.dirty;
-      } else if (!uid) {
-        let history, presets;
-        try {
-          history = parse(localStorage.getItem("fo6_history"));
-          presets = parse(localStorage.getItem("fo6_presets"));
-        } catch {}
-        history ||= await idbGet("fo6_history", {});
-        presets ||= await idbGet("fo6_presets", []);
-        next = migrateLegacy(history, presets);
+      const saved = await readStoredPlan(key);
+      const restored = saved?.plan
+        ? validatePlan(saved.plan)
+        : uid ? emptyPlan() : await readLegacyDevicePlan();
+      if (!alive) return;
+      const next = current.current ? mergePlans(restored, current.current) : restored;
+      const pending = dirty.current || !!saved?.dirty;
+      if (pending !== dirty.current || JSON.stringify(next) !== JSON.stringify(current.current)) {
+        accept(next, pending);
+        if (pending) setRevision((value) => value + 1);
       }
-      if (alive && (!current.current || JSON.stringify(next) !== JSON.stringify(current.current)))
-        accept(next, dirty.current);
     })().catch(() => {
       if (alive) {
         setError(
@@ -259,8 +277,8 @@ export function usePlanner(uid, cloudEnabled = true) {
         }
       } finally {
         syncing.current = false;
-        if (alive && generation.current !== sentGeneration && dirty.current) {
-          runPush();
+        if (!alive && mounted.current && dirty.current) {
+          flushRef.current?.();
         }
       }
     };
@@ -270,6 +288,7 @@ export function usePlanner(uid, cloudEnabled = true) {
     return () => {
       alive = false;
       clearTimeout(timer);
+      flushRef.current = null;
     };
   }, [uid, revision, online, retry, !!plan]);
 
