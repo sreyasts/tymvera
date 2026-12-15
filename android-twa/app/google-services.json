@@ -1,21 +1,20 @@
 {
   "project_info": {
-    "project_number": "376961059569",
-    "firebase_url": "https://mission-plustwo-default-rtdb.firebaseio.com",
-    "project_id": "mission-plustwo",
-    "storage_bucket": "mission-plustwo.firebasestorage.app"
+    "project_number": "420225504616",
+    "project_id": "project-ea669f75-72dd-4adf-a08",
+    "storage_bucket": "project-ea669f75-72dd-4adf-a08.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:376961059569:android:4651fd16adf8a4daa57750",
+        "mobilesdk_app_id": "1:420225504616:android:812a069a89ed8fc14f32dd",
         "android_client_info": {
           "package_name": "app.web.tymvera.twa"
         }
       },
       "oauth_client": [
         {
-          "client_id": "376961059569-mbqj8a4j834c5i4imakb3f1mb1pvh9ud.apps.googleusercontent.com",
+          "client_id": "420225504616-852mfssuvll0d2hjro485bbeadq2mi1f.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "app.web.tymvera.twa",
@@ -23,20 +22,20 @@
           }
         },
         {
-          "client_id": "376961059569-i02u6s80j3inilhg5l3i25ct8lgcn6k2.apps.googleusercontent.com",
+          "client_id": "420225504616-2ss1847vokhck4ivpa9fur1kcc06qjvh.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyC_fiKeJGed5_A9969n2nIXD2Jxl0LfH2k"
+          "current_key": "AIzaSyASrA9A_olIa3jkUjYKlPNgojy6Irm7lUM"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "376961059569-i02u6s80j3inilhg5l3i25ct8lgcn6k2.apps.googleusercontent.com",
+              "client_id": "420225504616-2ss1847vokhck4ivpa9fur1kcc06qjvh.apps.googleusercontent.com",
               "client_type": 3
             }
           ]

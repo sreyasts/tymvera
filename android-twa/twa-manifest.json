@@ -1,6 +1,6 @@
 {
   "packageId": "app.web.tymvera.twa",
-  "host": "tymvera.web.app",
+  "host": "tymvera-app.web.app",
   "name": "TYMVERA",
   "launcherName": "TYMVERA",
   "display": "standalone",
@@ -13,8 +13,8 @@
   "backgroundColor": "#080808",
   "enableNotifications": true,
   "startUrl": "/",
-  "iconUrl": "https://tymvera.web.app/icon-512.png",
-  "maskableIconUrl": "https://tymvera.web.app/icon-maskable-512.png",
+  "iconUrl": "https://tymvera-app.web.app/icon-512.png",
+  "maskableIconUrl": "https://tymvera-app.web.app/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "D:\\GitHub\\TYMVERA\\android-twa\\android.keystore",
@@ -24,7 +24,7 @@
   "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://tymvera.web.app/manifest.json",
+  "webManifestUrl": "https://tymvera-app.web.app/manifest.json",
   "fallbackType": "customtabs",
   "features": {
     "playBilling": {
@@ -37,7 +37,7 @@
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://tymvera.web.app/",
+  "fullScopeUrl": "https://tymvera-app.web.app/",
   "minSdkVersion": 23,
   "orientation": "portrait",
   "fingerprints": [],

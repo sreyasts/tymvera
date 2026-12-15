@@ -53,7 +53,7 @@ export default function PlannerDownloadModal({ platform, onClose }) {
   };
 
   useEffect(() => {
-    if (!platform || inAppBrowser) return;
+    if (!platform || inAppBrowser || import.meta.env.PROD) return;
     startDownload(platform);
   }, [platform, inAppBrowser]);
 
@@ -61,7 +61,7 @@ export default function PlannerDownloadModal({ platform, onClose }) {
 
   const chromeIntentUrl = typeof window !== 'undefined'
     ? `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;package=com.android.chrome;end`
-    : 'https://tymvera.web.app';
+    : 'https://tymvera-app.web.app';
 
   return (
     <div
@@ -101,6 +101,13 @@ export default function PlannerDownloadModal({ platform, onClose }) {
               </a>
             </div>
           </div>
+        ) : import.meta.env.PROD ? (
+          <div className="download-steps">
+            <p>Install the update over your existing app and sign in with the same Google account to keep your progress.</p>
+            <a className="primary compact" href={pkg.fallbackUrl} target="_blank" rel="noreferrer">
+              Download from GitHub Releases
+            </a>
+          </div>
         ) : (
           <>
             <p className="download-modal-meta">
@@ -112,7 +119,7 @@ export default function PlannerDownloadModal({ platform, onClose }) {
                   ? state.error
                   : state.status === 'verifying'
                     ? 'Preparing installer file…'
-                    : `Downloading from tymvera.web.app · ${formatMB(state.receivedBytes)} MB / ${formatMB(state.totalBytes)} MB (${state.percent}%)`}
+                    : `Downloading from tymvera-app.web.app · ${formatMB(state.receivedBytes)} MB / ${formatMB(state.totalBytes)} MB (${state.percent}%)`}
             </p>
 
             <div className="completion-track" role="progressbar" aria-valuenow={state.percent} aria-valuemin={0} aria-valuemax={100}>
@@ -155,7 +162,7 @@ export default function PlannerDownloadModal({ platform, onClose }) {
               </div>
             ) : (
               <p className="fine-print">
-                Downloading directly from tymvera.web.app. Only the native Android and Windows apps can send task notifications.
+                Downloading directly from tymvera-app.web.app. Only the native Android and Windows apps can send task notifications.
               </p>
             )}
           </>

@@ -82,6 +82,24 @@ beforeEach(() => {
   window.NativeAndroid = undefined;
 });
 describe("Cloud isolation and conflict handling", () => {
+  it("keeps migrated history and unsynced device edits under the original UID", async () => {
+    const { storageKey } = await import("../src/planner/usePlanner");
+    expect(storageKey("alice")).toBe("tymvera_v3_alice");
+    mock.records.set("users/alice/planner_v3/meta", {
+      migrationComplete: true, legacyMigrationVersion: 3, onboarded: true,
+    });
+    mock.records.set(`users/alice/planner_v3/${day}`, {
+      records: { a: block("a", 10), b: block("b", 12, { completed: true }) },
+    });
+    const device = updateDay(emptyPlan(), day, [block("a", 20, { completed: true })]);
+    const remote = await readPlan("alice");
+    await pushPlan("alice", mergePlans(device, remote), remote);
+    const restored = await readPlan("alice");
+    expect(restored.onboarded).toBe(true);
+    expect(restored.days[day].a.completed).toBe(true);
+    expect(restored.days[day].b.completed).toBe(true);
+    expect(mock.writes).toEqual([`users/alice/planner_v3/${day}`]);
+  });
   it('recovers predecessor history even after the users-only migration was marked complete', async () => {
     mock.records.set('users/alice/planner_v3/meta', {migrationComplete:true,legacyMigrationVersion:2});
     mock.records.set('users/alice/planner_v3/routines', {records:{current:block('current',100,{days:[1],from:'2026-10-31'})}});

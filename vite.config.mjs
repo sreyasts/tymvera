@@ -8,14 +8,10 @@ import path from "node:path";
 function resolveNativeBinaries() {
   const fromRoot = (rel) => fileURLToPath(new URL(rel, import.meta.url));
   const androidCandidates = [
-    fromRoot("./public/downloads/TYMVERA-Android.apk"),
     fromRoot("./android-twa/app/build/outputs/apk/release/app-release.apk"),
   ];
   const windowsCandidates = [
-    fromRoot("./windows-app/dist/TYMVERA-Windows-3.4.2-x64.exe"),
-    fromRoot("./windows-app/dist/TYMVERA-Windows-3.4.1-x64.exe"),
-    fromRoot("./windows-app/dist/TYMVERA-Windows-3.3.0-x64.exe"),
-    fromRoot("./public/downloads/TYMVERA-Windows.exe"),
+    fromRoot("./windows-app/dist/TYMVERA-Windows-3.4.6-x64.exe"),
   ];
   return {
     "downloads/TYMVERA-Android.bin": androidCandidates.find((p) => existsSync(p)) || null,

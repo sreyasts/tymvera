@@ -169,7 +169,7 @@ export default function PlannerApp() {
         <section className="sign-in-content" aria-labelledby="sign-in-title">
           <img className="sign-in-logo" src={`${import.meta.env.BASE_URL}icon-192.png?v=6`} width="100" height="100" alt="" />
           <h1 id="sign-in-title">Sign in to Tymvera</h1>
-          <p>See where your study, gym and sleep hours go. Sign in with Google to keep your timetable across devices.</p>
+          <p>Use the same Google account to restore your timetable and progress across devices.</p>
           <GoogleButton busy={busy} onClick={login} />
           {authError && <p className="error-text" role="alert">{authError}</p>}
           <UpdateNotice controller={nativeUpdates} />

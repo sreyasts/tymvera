@@ -108,7 +108,7 @@ export default function NativeReminders({ controller, inline = false, onDownload
     ? 'Allow notifications in device settings.'
     : web.permission === 'default'
      ? 'Allow notifications to get reminders when timed blocks start and end.'
-     : 'Allow notifications for tymvera.web.app in your browser settings.'
+     : 'Allow notifications for tymvera-app.web.app in your browser settings.'
   : native
    ? `${status.scheduled} upcoming reminders${status.exactAlarmAllowed ? ' scheduled.' : ' scheduled. Timing may vary.'}`
    : 'Reminders run while this page is open.';

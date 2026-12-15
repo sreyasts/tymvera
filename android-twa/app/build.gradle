@@ -1,6 +1,9 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
 
-def appVersion = '3.4.5'
+def appVersion = '3.4.6'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 if (versionParts.size() != 3 || versionParts.any { it < 0 || it > 999 }) throw new GradleException('Use a three-part app version with values from 0 to 999.')
 def appVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2]
@@ -22,7 +25,7 @@ android {
         resValue 'color', 'backgroundColor', '#f8f9f5'
         resValue 'color', 'colorPrimary', '#356b50'
         resValue 'color', 'navigationColor', '#f8f9f5'
-        buildConfigField 'String', 'WEB_ORIGIN', '\"https://tymvera.web.app\"'
+        buildConfigField 'String', 'WEB_ORIGIN', '\"https://tymvera-app.web.app\"'
     }
     buildFeatures { buildConfig true }
     sourceSets {
@@ -34,9 +37,9 @@ android {
     signingConfigs {
         release {
             storeFile file(System.getenv('TYMVERA_KEYSTORE') ?: 'release.keystore')
-            storePassword(System.getenv('TYMVERA_STORE_PASSWORD') ?: 'tymvera123')
+            storePassword(System.getenv('TYMVERA_STORE_PASSWORD'))
             keyAlias(System.getenv('TYMVERA_KEY_ALIAS') ?: 'tymvera')
-            keyPassword(System.getenv('TYMVERA_KEY_PASSWORD') ?: 'tymvera123')
+            keyPassword(System.getenv('TYMVERA_KEY_PASSWORD') ?: System.getenv('TYMVERA_STORE_PASSWORD'))
             enableV2Signing true
             enableV3Signing true
         }

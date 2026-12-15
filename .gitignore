@@ -13,6 +13,8 @@ android-twa/build/
 android-twa/app/build/
 local.properties
 android-twa/local.properties
+android-twa/**/*.keystore
+android-twa/*.keystore
 windows-app/node_modules/
 windows-app/dist/
 windows-app/web-dist/

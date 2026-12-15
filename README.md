@@ -2,7 +2,7 @@
 
 ### [Download Android APK — 3.4.5](https://github.com/sreyasts/tymvera/releases/download/v3.4.5/TYMVERA-Android-3.4.5.apk)
 
-[Open the web app](https://tymvera.web.app) · [Release notes](https://github.com/sreyasts/tymvera/releases/tag/v3.4.5) · [Current app source](https://github.com/sreyasts/tymvera/tree/codex/simplify-daily-planner)
+[Open the web app](https://tymvera-app.web.app) · [Release notes](https://github.com/sreyasts/tymvera/releases/tag/v3.4.5) · [Current app source](https://github.com/sreyasts/tymvera/tree/codex/simplify-daily-planner)
 
 Install this release over your existing TYMVERA app. Future newer published APKs download and verify directly inside TYMVERA with live progress and zero browser redirect; Android still asks you to approve installation. The current implementation is linked above; the older overview below describes the legacy version.
 
@@ -21,8 +21,8 @@ Install this release over your existing TYMVERA app. Future newer published APKs
 </p>
 
 <p align="center">
-  <a href="https://tymvera.web.app"><img src="https://img.shields.io/badge/Live%20App-tymvera.web.app-10B981?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live App" /></a>
-  <a href="https://tymvera.web.app"><img src="https://img.shields.io/badge/PWA-WebAPK_Ready-8B5CF6?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA" /></a>
+  <a href="https://tymvera-app.web.app"><img src="https://img.shields.io/badge/Live%20App-tymvera-app.web.app-10B981?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live App" /></a>
+  <a href="https://tymvera-app.web.app"><img src="https://img.shields.io/badge/PWA-WebAPK_Ready-8B5CF6?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA" /></a>
   <a href="https://github.com/sreyasts/tymvera/actions"><img src="https://img.shields.io/github/actions/workflow/status/sreyasts/tymvera/ci.yml?branch=main&style=for-the-badge&label=CI%20Status&logo=githubactions&logoColor=white" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" /></a>

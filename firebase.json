@@ -8,6 +8,7 @@
         "**/.*",
         "!**/.well-known/**",
         "**/node_modules/**",
+        "downloads/**",
         "**/*.exe",
         "**/*.apk"
       ],

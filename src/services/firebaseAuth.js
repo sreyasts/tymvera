@@ -8,24 +8,23 @@
  * - Configurable Firebase credentials with instant local fallback
  */
 
-const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDPcQQkOABPaZAv1lc9-u4Xm5UvMcI0g1A",
-  authDomain: "mission-plustwo.firebaseapp.com",
-  projectId: "mission-plustwo",
-  storageBucket: "mission-plustwo.appspot.com",
-  messagingSenderId: "376961059569",
-  appId: "1:376961059569:web:77d0a7c7-ae77-471b-a1b2-37e4c8b4fb83",
-};
+import { firebaseConfig as DEFAULT_FIREBASE_CONFIG } from "./firebaseConfig";
 
 export function getActiveFirebaseConfig() {
   try {
     const custom = localStorage.getItem('TYMVERA_FIREBASE_CONFIG');
-    if (custom) return JSON.parse(custom);
+    if (custom) {
+      const config = JSON.parse(custom);
+      if (config?.projectId === DEFAULT_FIREBASE_CONFIG.projectId) return config;
+    }
   } catch (e) {}
   return DEFAULT_FIREBASE_CONFIG;
 }
 
 export function saveCustomFirebaseConfig(config) {
+  if (config?.projectId !== DEFAULT_FIREBASE_CONFIG.projectId) {
+    throw new Error("Use the Tymvera Firebase project.");
+  }
   try {
     localStorage.setItem('TYMVERA_FIREBASE_CONFIG', JSON.stringify(config));
     window.location.reload();

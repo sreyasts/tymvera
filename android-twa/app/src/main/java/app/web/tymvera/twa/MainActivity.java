@@ -17,7 +17,6 @@ import androidx.credentials.*;
 import androidx.credentials.exceptions.*;
 import androidx.webkit.WebViewAssetLoader;
 import com.google.android.libraries.identity.googleid.*;
-import com.google.firebase.*;
 import com.google.firebase.auth.*;
 import org.json.*;
 import java.util.*;
@@ -201,7 +200,6 @@ public class MainActivity extends AppCompatActivity {
 
  private FirebaseAuth ensureAuth(){
   if(auth==null){
-   if(FirebaseApp.getApps(this).isEmpty())FirebaseApp.initializeApp(this,new FirebaseOptions.Builder().setApiKey("AIzaSyC_fiKeJGed5_A9969n2nIXD2Jxl0LfH2k").setApplicationId("1:376961059569:android:4651fd16adf8a4daa57750").setProjectId("mission-plustwo").build());
    auth=FirebaseAuth.getInstance();
   }
   return auth;
@@ -295,7 +293,7 @@ public class MainActivity extends AppCompatActivity {
   }catch(Exception error){reply(id,null,"Android could not complete the action. Reopen the app and retry.");}});}
  }
  private void signIn(String id){
-  GetSignInWithGoogleOption option=new GetSignInWithGoogleOption.Builder("376961059569-i02u6s80j3inilhg5l3i25ct8lgcn6k2.apps.googleusercontent.com").build();
+  GetSignInWithGoogleOption option=new GetSignInWithGoogleOption.Builder(getString(R.string.default_web_client_id)).build();
   GetCredentialRequest request=new GetCredentialRequest.Builder().addCredentialOption(option).build();
   CredentialManager.create(this).getCredentialAsync(this,request,new CancellationSignal(),androidx.core.content.ContextCompat.getMainExecutor(this),new CredentialManagerCallback<GetCredentialResponse,GetCredentialException>(){
    @Override public void onResult(GetCredentialResponse result){try{GoogleIdTokenCredential credential=GoogleIdTokenCredential.createFrom(result.getCredential().getData());String token=credential.getIdToken();ensureAuth().signInWithCredential(GoogleAuthProvider.getCredential(token,null)).addOnCompleteListener(task->{if(task.isSuccessful())try{reply(id,new JSONObject().put("idToken",token),null);}catch(Exception e){reply(id,null,"Sign-in response failed");}else reply(id,null,"Google account could not be connected to Firebase. Try again.");});}catch(Exception error){reply(id,null,"No Google credential was returned. Choose a Google account and try again.");}}

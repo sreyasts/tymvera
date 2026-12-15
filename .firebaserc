@@ -1,12 +1,12 @@
 {
   "projects": {
-    "default": "mission-plustwo"
+    "default": "project-ea669f75-72dd-4adf-a08"
   },
   "targets": {
-    "mission-plustwo": {
+    "project-ea669f75-72dd-4adf-a08": {
       "hosting": {
         "tymvera": [
-          "tymvera"
+          "tymvera-app"
         ]
       }
     }

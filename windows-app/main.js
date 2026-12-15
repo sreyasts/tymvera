@@ -455,7 +455,7 @@ function createMainWindow(startHidden = false, targetDate = '') {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (
       url.startsWith('https://accounts.google.com/') ||
-      url.startsWith('https://mission-plustwo.firebaseapp.com/') ||
+      url.startsWith('https://project-ea669f75-72dd-4adf-a08.firebaseapp.com/') ||
       url.startsWith(serverUrl || 'http://localhost')
     ) {
       return {

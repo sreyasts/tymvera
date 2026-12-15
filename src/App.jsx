@@ -3551,7 +3551,7 @@ function TYMVERA() {
               <span className="w-5 h-5 rounded-full bg-blue-500 text-white font-black text-[11px] flex items-center justify-center shrink-0">1</span>
               <div>
                 <div className="font-bold text-gray-900 dark:text-white mb-0.5">Tap the Site Icon in Address Bar</div>
-                <div>At top of Chrome: tap the 🔒 lock or tune icon next to <span className="font-mono text-blue-500 font-bold">tymvera.web.app</span></div>
+                <div>At top of Chrome: tap the 🔒 lock or tune icon next to <span className="font-mono text-blue-500 font-bold">tymvera-app.web.app</span></div>
               </div>
             </div>
 

@@ -15,8 +15,6 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          ref: codex/simplify-daily-planner
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -35,6 +33,6 @@ jobs:
 
       - name: Deploy to Firebase Hosting
         run: |
-          npx -y firebase-tools@latest deploy --only hosting:tymvera --project mission-plustwo --token "${{ secrets.FIREBASE_TOKEN }}"
+          npx -y firebase-tools@latest deploy --only hosting:tymvera --project project-ea669f75-72dd-4adf-a08
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

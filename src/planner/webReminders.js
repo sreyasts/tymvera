@@ -114,7 +114,7 @@ export function useWebReminders(plan,uid) {
       try { localStorage.setItem(WEB_REMINDER_PROMPTED_KEY, 'true'); } catch {}
       const value = await Notification.requestPermission();
       setPermission(value);
-      if (value !== 'granted') throw new Error('Allow notifications for tymvera.web.app in your browser settings, then retry.');
+      if (value !== 'granted') throw new Error('Allow notifications for tymvera-app.web.app in your browser settings, then retry.');
       await registration();
       localStorage.setItem(key, 'true');
       setEnabled(true);
@@ -130,7 +130,7 @@ export function useWebReminders(plan,uid) {
       if(!supported)throw new Error('This browser does not support notifications. Use the Android app for reminders.');
       if(!enabled) {
         const value=await Notification.requestPermission();setPermission(value);
-        if(value!=='granted')throw new Error('Allow notifications for tymvera.web.app in your browser settings, then retry.');
+        if(value!=='granted')throw new Error('Allow notifications for tymvera-app.web.app in your browser settings, then retry.');
         await registration();
       }
       localStorage.setItem(key,String(!enabled));setEnabled(!enabled);setError('');

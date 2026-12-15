@@ -37,7 +37,7 @@ export const APP_PACKAGE_INFO = {
     badge: 'Standalone Native App',
     filename: 'TYMVERA.apk',
     primaryUrl: '/downloads/TYMVERA-Android.bin',
-    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases/latest',
+    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases/download/v3.4.6/TYMVERA-Android-3.4.6.apk',
     sizeFormatted: '5.0 MB',
     approxBytes: 5279414,
     icon: 'android',
@@ -47,7 +47,7 @@ export const APP_PACKAGE_INFO = {
       'Only the native Android app can send task notifications',
       'True Offline Engine — Instant startup with all assets bundled',
       'Guaranteed Alarms — Native AlarmManager rings even when closed or screen off',
-      'Your plan and Google account sync stay identical to tymvera.web.app'
+      'Your plan and Google account sync stay identical to tymvera-app.web.app'
     ]
   },
   windows: {
@@ -55,7 +55,7 @@ export const APP_PACKAGE_INFO = {
     badge: 'Standalone Desktop App',
     filename: 'TYMVERA-Windows-Setup.exe',
     primaryUrl: '/downloads/TYMVERA-Windows.bin',
-    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases',
+    fallbackUrl: 'https://github.com/sreyasts/tymvera/releases/download/v3.4.6/TYMVERA-Windows-3.4.6-x64.exe',
     sizeFormatted: '91.1 MB',
     approxBytes: 95559324,
     icon: 'desktop_windows',
@@ -65,7 +65,7 @@ export const APP_PACKAGE_INFO = {
       'Only the native Windows app can send task notifications',
       'System Tray Persistence — Keeps scheduled reminders active when closed',
       'Native Windows Toast Notifications & Startup Launch option',
-      'Your plan and Google account sync stay identical to tymvera.web.app'
+      'Your plan and Google account sync stay identical to tymvera-app.web.app'
     ]
   }
 };

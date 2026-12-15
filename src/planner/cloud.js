@@ -1,20 +1,11 @@
+import { firebaseConfig } from "../services/firebaseConfig";
 import { hasNativeAndroid, hasNativeHost, nativeRequest } from './native';
 import { emptyPlan, mergeRecords, mergePlans, migrateLegacy, LEGACY_MIGRATION_VERSION } from "./model";
 
 let appPromise;
 async function firebaseApp() {
   if (!appPromise) {
-    appPromise = import("firebase/app").then(({ initializeApp, getApps }) =>
-      getApps()[0] ||
-      initializeApp({
-        apiKey: "AIzaSyDPcQQkOABPaZAv1lc9-u4Xm5UvMcI0g1A",
-        authDomain: "mission-plustwo.firebaseapp.com",
-        projectId: "mission-plustwo",
-        storageBucket: "mission-plustwo.firebasestorage.app",
-        messagingSenderId: "376961059569",
-        appId: "1:376961059569:web:3c220fd351410959a57750",
-      }),
-    );
+    appPromise = import("firebase/app").then(({ initializeApp }) => initializeApp(firebaseConfig));
   }
   return appPromise;
 }
@@ -91,7 +82,7 @@ export async function logIn() {
   }
   if (window.NativeAndroid || /; wv\)/.test(navigator.userAgent))
     throw new Error(
-      "Google sign-in needs Chrome or your default browser. Open tymvera.web.app there, then choose Install app from the browser menu.",
+      "Google sign-in needs Chrome or your default browser. Open tymvera-app.web.app there, then choose Install app from the browser menu.",
     );
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
@@ -251,7 +242,7 @@ export function authMessage(error) {
       "Sign-in was cancelled. Your blocks are still on this device.",
     "auth/cancelled-popup-request": "A sign-in window is already open.",
     "auth/unauthorized-domain":
-      "This preview address is not authorized for Google sign-in. Use tymvera.web.app or authorize this domain in Firebase Authentication.",
+      "This preview address is not authorized for Google sign-in. Use tymvera-app.web.app or authorize this domain in Firebase Authentication.",
     "auth/internal-error":
       "Google sign-in is unavailable. Check your connection and try again.",
     "auth/network-request-failed":

@@ -26,9 +26,9 @@ npm run preview
 
 ## Google authentication and deployment
 
-Uses the existing `mission-plustwo` Firebase project. Public client configuration is embedded as normal Firebase web configuration; access control depends on deployed Firestore ownership rules.
+Firebase project project-ea669f75-72dd-4adf-a08 hosts tymvera-app.web.app and owns Tymvera Authentication and Firestore. Google OAuth uses https://project-ea669f75-72dd-4adf-a08.firebaseapp.com/__/auth/handler.
 
-The website is `tymvera.web.app`; the registered authentication handler remains `mission-plustwo.firebaseapp.com`. Switching the handler to the website's domain without updating Google's OAuth client caused `redirect_uri_mismatch`. The registered handler has been restored and real account sign-in verified.
+Keep the existing tymvera.web.app origin serving the same bundle for installed PWAs. Both sites use the dedicated project. Preserve user IDs, local storage keys and the Android package and certificate on upgrades. Users may need to sign in again with their original Google account.
 
 Popup sign-in is attempted first; blocked or unsupported popups fall back to redirect. User cancellation does not force a redirect. The Android host uses Credential Manager and native Google credentials, passed to the same Firebase project; it does not open Google login inside its WebView.
 
@@ -44,7 +44,7 @@ Local changes work offline after the app shell is cached. Google sync uses trans
 
 Android now bundles the same web UI in a native host with Credential Manager, native scheduled notifications, boot/time-change restoration, file import/export, and system insets. Its existing package and signing identity are preserved for updates. It is a hybrid application, not a separate Kotlin UI. Web changes reach reminders when the APK opens and synchronizes; background remote push is not implemented.
 
-## Verification
+## Historical verification before the Firebase move
 
 48 JavaScript tests pass. The deployed website restores the owner's actual Google account and shows the recovered history. An independent comparison found all 40 original historical sessions and six weekly routines preserved with no mismatches in dates, names, times, duration, completion, or actual logged minutes. Original legacy documents remain intact and have a local backup.
 

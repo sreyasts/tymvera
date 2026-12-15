@@ -273,7 +273,7 @@ export function renderDailyFocusCard(stats) {
       ctx.fillStyle = "#38bdf8";
       ctx.font = "bold 26px system-ui, -apple-system, sans-serif";
       ctx.letterSpacing = "1px";
-      ctx.fillText("tymvera.web.app", width / 2, footerY + 45);
+      ctx.fillText("tymvera-app.web.app", width / 2, footerY + 45);
 
       ctx.fillStyle = "#64748b";
       ctx.font = "500 18px system-ui, -apple-system, sans-serif";
@@ -299,7 +299,7 @@ export function renderDailyFocusCard(stats) {
  */
 export async function shareOrDownloadDailyCard({ blob, dataUrl, filename = "tymvera-daily-focus.png" }) {
   const title = "My Daily Study Focus on TYMVERA";
-  const text = "Track your study routine distraction-free with weighted priorities at tymvera.web.app 🔥";
+  const text = "Track your study routine distraction-free with weighted priorities at tymvera-app.web.app 🔥";
 
   // Check if Web Share API with File sharing is supported
   if (navigator.canShare && blob) {
