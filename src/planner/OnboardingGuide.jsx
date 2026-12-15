@@ -78,7 +78,7 @@ export const TOUR_STEPS = [
   {
     target: '[data-tour="first-log-time"]',
     title: "Log partial or extra time",
-    body: "Tap Log time for the minutes you spent. Open Progress to compare your week and plan tomorrow.",
+    body: "Tap Log time for the minutes you spent. Open Progress to compare logged and planned hours for each activity.",
   },
   {
     target: '[data-tour="first-edit"]',

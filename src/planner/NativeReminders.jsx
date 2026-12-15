@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import React,{useEffect,useState} from 'react';
 import {dateKey, shiftDate} from './model';
 import {detectWebDevice,hasNativeHost,hasNativeWindows,nativeAppRecommendation,nativeRequest} from './native';
@@ -67,7 +68,7 @@ export default function NativeReminders({ controller, inline = false, onDownload
   }
   return (
    <section className="settings-section">
-    <h2>Task notifications</h2>
+    <h2><Icon name="bell" />Task notifications</h2>
     <p>{recommendation.reason}</p>
     <div className="button-row">
      {onDownloadApp ? (
@@ -132,7 +133,7 @@ export default function NativeReminders({ controller, inline = false, onDownload
 
  return (
   <section className="settings-section">
-   <h2>Task reminders</h2>
+   <h2><Icon name="bell" />Task reminders</h2>
    <p>{statusText}</p>
    <p>{native ? 'Android can notify you with the screen off or the app closed.' : 'Use the Android app for reminders when the app is closed.'} Anytime blocks have no reminder.</p>
    <div className="button-row">

@@ -24,7 +24,7 @@ import {
   observeUser,
 } from "./cloud";
 import TimeReview from "./TimeReview";
-import { addToTomorrow, durationLabel, nextSession } from "./review";
+import { durationLabel, nextSession } from "./review";
 import { readGuestPlan, usePlanner } from "./usePlanner";
 import { parsePlannerBackup } from "./backups";
 const RoutineVersions = lazy(() => import("./RoutineVersions"));
@@ -42,41 +42,11 @@ import {
 } from "./progress";
 import "./planner.css";
 
-function Icon({ name, size = 20 }) {
-  const paths = {
-    plus: "M12 5v14M5 12h14",
-    check: "m5 12 4 4L19 6",
-    left: "m14 6-6 6 6 6",
-    right: "m10 6 6 6-6 6",
-    calendar: "M8 3v4m8-4v4M4 10h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z",
-    chart: "M4 4v16h16M8 16v-4m5 4V7m5 9v-6",
-    user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
-    edit: "m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 6Z",
-    close: "m6 6 12 12M6 18 18 6",
-    repeat:
-      "m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3",
-    download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
-    cloud: "M7 18a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1-1 8H7Z",
-    moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
-  };
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[name] || paths.calendar} />
-    </svg>
-  );
-}
+import Icon from "./Icon";
+import "./glass.css";
+
 function Brand() {
-  return <><img className="brand-logo" src={`${import.meta.env.BASE_URL}logo-96.png?v=5`} width="40" height="40" alt="" aria-hidden="true" /><span className="brand-name">tymvera<span>.</span></span></>;
+  return <><img className="brand-logo" src={`${import.meta.env.BASE_URL}logo-96.png?v=6`} width="40" height="40" alt="" aria-hidden="true" /><span className="brand-name">tymvera<span>.</span></span></>;
 }
 const formatDate = (key, options = { month: "short", day: "numeric" }) =>
   new Date(`${key}T12:00:00`).toLocaleDateString(undefined, options);
@@ -140,8 +110,8 @@ export default function PlannerApp() {
         ?.setAttribute(
           "content",
           document.documentElement.dataset.theme === "dark"
-            ? "#181b19"
-            : "#f8f9f5",
+            ? "#0b1530"
+            : "#ddeaff",
         );
     };
     apply();
@@ -197,7 +167,7 @@ export default function PlannerApp() {
     return (
       <main className="boot sign-in">
         <section className="sign-in-content" aria-labelledby="sign-in-title">
-          <span className="wordmark"><Brand /></span>
+          <img className="sign-in-logo" src={`${import.meta.env.BASE_URL}icon-192.png?v=6`} width="100" height="100" alt="" />
           <h1 id="sign-in-title">Sign in to Tymvera</h1>
           <p>See where your study, gym and sleep hours go. Sign in with Google to keep your timetable across devices.</p>
           <GoogleButton busy={busy} onClick={login} />
@@ -383,31 +353,6 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
   function toggle(block, targetDate = date) {
     change(p => toggleCompletion(p, targetDate, block.id));
     if (!block.completed && !block.actualMinutes) notify("Done. Use Log time to record minutes.");
-  }
-  function planTomorrow(targetDate, values) {
-    const id = newId();
-    let added;
-    change(current => {
-      const updated = addToTomorrow(current, targetDate, { ...values, id });
-      added = updated.days[targetDate]?.[id];
-      return updated;
-    });
-    if (!added) {
-      notify("Your plan changed. Choose another time.");
-      return;
-    }
-    setDate(targetDate);
-    showSelectedDay();
-    window.scrollTo(0, 0);
-    notify(`${durationLabel(values.duration)} of ${values.name} added to tomorrow`, () => {
-      change(current => {
-        const rows = current.days[targetDate];
-        if (rows?.[id]?.updatedAt !== added.updatedAt) return current;
-        return { ...current, days: { ...current.days, [targetDate]: {
-          ...rows, [id]: { ...added, deleted: true, updatedAt: stamp() },
-        } } };
-      });
-    });
   }
   function saveBlock(values) {
     const existing = editor?.block;
@@ -633,7 +578,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
           {plan ? status : "Loading saved blocks…"}
         </button>
       </header>
-      <nav className="navigation" aria-label="Main navigation">
+      <nav className="navigation" data-tab={tab} aria-label="Main navigation">
         {[
           ["today", "calendar", "Today"],
           ["progress", "chart", "Progress"],
@@ -652,12 +597,12 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
               setEditor(null);
             }}
           >
-            <Icon name={icon} />
+            <Icon name={icon} size={23} />
             {label}
           </button>
         ))}
       </nav>
-      <main id="main-content">
+      <main id="main-content" data-page={manageVersions && tab === "account" ? "versions" : tab}>
         {tab!=="account"&&<UpdateNotice controller={nativeUpdates}/>}
         {tab === "today" && !tourOpen && webAppRecommendation && !appBannerDismissed && (
           <aside className="update-notice" aria-label="Native app recommendation">
@@ -738,7 +683,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                   />
                 ) : (
                 <>
-                <div className="page-heading">
+                <div className="page-heading today-heading">
                   <div>
                     <h1>
                       {date === today
@@ -805,30 +750,25 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                     className="day-summary"
                     aria-label="Daily completion"
                   >
-                    <div>
-                      <strong>
-                        {stats.done} of {stats.total} blocks complete
-                      </strong>
-                      <span>{completedPercent}%</span>
+                    <div className="day-ring" role="progressbar" aria-label="Blocks completed"
+                      aria-valuenow={completedPercent} aria-valuemin={0} aria-valuemax={100}>
+                      <svg viewBox="0 0 100 100" aria-hidden="true">
+                        <circle cx="50" cy="50" r="43" />
+                        <circle cx="50" cy="50" r="43" pathLength="100" strokeDasharray={`${completedPercent} 100`} />
+                      </svg>
+                      <strong>{completedPercent}%</strong>
                     </div>
-                    <div
-                      className="completion-track"
-                      role="progressbar"
-                      aria-label="Blocks completed"
-                      aria-valuenow={completedPercent}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuetext={`${completedPercent}% of blocks complete`}
-                    >
-                      <span style={{ width: `${Math.min(100,completedPercent)}%` }} />
+                    <div className="day-focus">
+                      <span>{stats.done} of {stats.total} blocks complete</span>
+                      {nextBlock ? (
+                        <>
+                          <h2>{nextBlock.name}</h2>
+                          <p><Icon name="clock" size={16} />{next.label} · {nextBlock.start && blockEnd(nextBlock)
+                            ? `${timeLabel(nextBlock.start)} – ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}`
+                            : durationLabel(nextBlock.duration)}</p>
+                        </>
+                      ) : <h2>{stats.done === stats.total ? "Day complete" : "Day in review"}</h2>}
                     </div>
-                    {nextBlock && (
-                      <p className="next-block">
-                        <span>{next.label}</span>
-                        <strong>{nextBlock.name}</strong>
-                        <span>{nextBlock.start && blockEnd(nextBlock) ? `${timeLabel(nextBlock.start)} to ${timeLabel(blockEnd(nextBlock).time)}${blockEnd(nextBlock).nextDay ? " next day" : ""}` : "Anytime"}</span>
-                      </p>
-                    )}
                   </section>
                 )}
                 <section className="agenda" aria-label="Daily blocks">
@@ -869,7 +809,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                       <button className="text-button" data-tour="versions" onClick={() => {
                         setSpotlightStep(-1);
                         openVersions();
-                      }}>Versions</button>
+                      }}><Icon name="layers" size={18} />Versions</button>
                     </div>
                   </div>
                   {overnight.length > 0 && <section className="overnight-section" aria-label="From last night"><h3>From last night</h3>{overnight.map(block=><PlanTask key={block.id} block={block} overnight onToggle={()=>toggle(block,shiftDate(date,-1))} onLog={minutes=>logTime(block,minutes,shiftDate(date,-1))}/>)}<p className="fine-print">Completion counts toward yesterday. This morning’s minutes appear in today’s logged time.</p></section>}
@@ -959,7 +899,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                 </div>
                 {Object.keys(plan.days).some(day=>day<TRACKING_START)&&range!=='recovered'&&<p className="fine-print">Your earlier progress is preserved. <button className="text-button" onClick={()=>{setRange('recovered');setHistoryLimit(31);}}>View recovered history</button></p>}
                 <TimeReview key={range + today + selectedTask} plan={plan} dates={dates} selectedTask={selectedTask} today={today}
-                    onSave={planTomorrow} onToday={() => { setDate(today); showSelectedDay(); window.scrollTo(0, 0); }} />
+                    onToday={() => { setDate(today); showSelectedDay(); window.scrollTo(0, 0); }} />
                 <div className="progress-filters">
                   <label className="filter-label">
                     Task
@@ -1058,7 +998,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                 )}
 
                 <section className="history-section">
-                  <h2>Daily record</h2>
+                  <h2><Icon name="calendar" />Daily record</h2>
                   <table>
                     <caption className="sr-only">
                       Exact daily completion and logged minutes
@@ -1142,11 +1082,11 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                 <div className="page-heading">
                   <div>
                     <h1>Your space</h1>
-                    <p>A safe home for your plan.</p>
+
                   </div>
                 </div>
                 <section className="settings-section">
-                  <h2>Timetables</h2>
+                  <h2><Icon name="layers" />Timetables</h2>
                   <div className="button-row">
                     <button className="secondary" onClick={() => openVersions()}>Manage versions</button>
                     <button className="text-button" onClick={openGuide}>Open timetable guide</button>
@@ -1162,7 +1102,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                 </section>
                 <NativeReminders controller={nativeReminders} onDownloadApp={setDownloadPlatform} />
                 <section className="settings-section">
-                  <h2>Google account</h2>
+                  <h2><Icon name="user" />Google account</h2>
                   <div className="account-identity">
                     <div className="avatar">
                       {(user.displayName || user.email || "G").slice(0, 1)}
@@ -1220,7 +1160,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                 <details className="settings-section utility-settings"><summary>Progress rules</summary><p>Completion counts checked blocks. Priority points also reward partial and extra time. Low = 1, Medium = 2, High = 3, Very high = 4.</p><p>Overnight blocks stay on their start date for completion. Logged minutes are divided at midnight in your device’s local time. The next morning’s share appears in that day’s time graph.</p><p>Preset changes apply from today forward. Past dates retain their schedule and weight. Task renames update labels everywhere without losing completed work or minutes.</p></details>
                 <NativeUpdates controller={nativeUpdates}/>
                 <section className="settings-section">
-                  <h2>Appearance</h2>
+                  <h2><Icon name="light" />Appearance</h2>
                   <p>Choose what feels comfortable on your screen.</p>
                   <div
                     className="theme-options"
@@ -1234,7 +1174,7 @@ function Workspace({ user, authError, setAuthError, nativeUpdates, theme, setThe
                         aria-pressed={theme === value}
                         onClick={() => setTheme(value)}
                       >
-                        {value[0].toUpperCase() + value.slice(1)}
+                        <Icon name={value} size={18} />{value[0].toUpperCase() + value.slice(1)}
                       </button>
                     ))}
                   </div>
@@ -1408,7 +1348,7 @@ function PlanTask({block, overnight=false, tourAnchor=false, onToggle, onEdit, o
           <span className="block-meta">{timeLabel(block.start)}{end ? ` – ${timeLabel(end.time)}${overnight?' · started yesterday':end.nextDay?' next day':''}` : ` · ${durationLabel(block.duration)}`} · {WEIGHTS.find(([value])=>value===taskWeight(block))?.[1]} priority</span>
         </button>
         {logged > 0 && <p className="task-status">{durationLabel(logged)} / {durationLabel(block.duration)} · {status}</p>}
-        <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}>{logged?'Edit time':'Log time'}</button></div>
+        <div className="task-actions"><button data-tour={tourAnchor ? 'first-log-time' : undefined} className="text-button" aria-label={`Log time for ${block.name}${overnight?' from last night':''}`} aria-expanded={open} onClick={begin}><Icon name="clock" size={16} />{logged?'Edit time':'Log time'}</button></div>
       </div>
       {onEdit && <button data-tour={tourAnchor ? 'first-edit' : undefined} className="edit-button" aria-label={`Edit block ${block.name}`} onClick={onEdit}><Icon name="edit" size={18}/></button>}
     </article>

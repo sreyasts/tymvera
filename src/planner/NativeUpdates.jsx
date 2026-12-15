@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import React,{useEffect,useState} from 'react';
 import {hasNativeHost,hasNativeWindows,nativeRequest} from './native';
 
@@ -55,5 +56,5 @@ export default function NativeUpdates({controller}){
  const platformNote=hasNativeWindows()
   ?'Updates download and verify SHA-256 directly inside TYMVERA, then launch the Windows installer. Your saved plan stays in place.'
   :'Updates download and verify SHA-256 and signing identity directly inside TYMVERA without opening a browser. Android asks you to confirm installation. Your saved plan stays in place.';
- return <section className="settings-section"><h2>App version</h2><p>{status?`TYMVERA ${status.installedVersion}`:'Checking app version…'}{status?.available?` · ${status.version} available`:''}</p><UpdateProgressBar status={status}/><div className="button-row"><button className="secondary" disabled={busy||['downloading','verifying'].includes(status?.state)} onClick={()=>action('checkUpdates')}>{busy?'Checking…':'Check for updates'}</button><UpdateButton controller={controller}/></div>{(error||status?.error)&&<p className="error-text" role="alert">{error||status?.error}</p>}<p className="fine-print">{platformNote}</p></section>;
+ return <section className="settings-section"><h2><Icon name="download" />App version</h2><p>{status?`TYMVERA ${status.installedVersion}`:'Checking app version…'}{status?.available?` · ${status.version} available`:''}</p><UpdateProgressBar status={status}/><div className="button-row"><button className="secondary" disabled={busy||['downloading','verifying'].includes(status?.state)} onClick={()=>action('checkUpdates')}>{busy?'Checking…':'Check for updates'}</button><UpdateButton controller={controller}/></div>{(error||status?.error)&&<p className="error-text" role="alert">{error||status?.error}</p>}<p className="fine-print">{platformNote}</p></section>;
 }

@@ -1,4 +1,4 @@
-import { automaticTemplate, blocksForDay, minutesOnDate, newId, shiftDate, stamp, taskKey } from "./model";
+import { blocksForDay, minutesOnDate, shiftDate, taskKey } from "./model";
 
 export function durationLabel(minutes) {
   const hours = Math.floor(minutes / 60);
@@ -20,15 +20,12 @@ export function reviewActivities(plan, dates) {
         const target = minutesOnDate(planned, day, date);
         if (!minutes && !target) continue;
         const row = activities.get(key) || {
-          key, name: block.name, minutes: 0, planned: 0, days: new Set(), done: 0, partial: null,
+          key, name: block.name, minutes: 0, planned: 0, days: new Set(), done: 0,
         };
         row.minutes += minutes;
         row.planned += target;
         if (minutes) row.days.add(date);
         if (day === date && block.completed) row.done++;
-        if (day === dates.at(-1) && day === date && minutes && !block.completed && block.actualMinutes < block.duration) {
-          row.partial = block;
-        }
         activities.set(key, row);
       }
     }
@@ -65,29 +62,4 @@ export function nextSession(blocks, now) {
   const flexible = remaining.find(block => !block.start);
   if (flexible) return { label: "Anytime", block: flexible };
   return { label: "Earlier today", block: remaining[0] };
-}
-
-export function conflictFor(plan, date, start, duration) {
-  if (!start) return null;
-  const from = startMinutes(start);
-  for (const offset of [-1, 0, 1]) {
-    for (const block of blocksForDay(plan, shiftDate(date, offset))) {
-      if (!block.start) continue;
-      const other = startMinutes(block.start) + offset * 1440;
-      if (other < from + duration && other + block.duration > from) return block;
-    }
-  }
-  return null;
-}
-
-export function addToTomorrow(plan, date, { name, start, duration, weight, continuedFrom, continuedOn, id = newId() }) {
-  if (!Number.isInteger(duration) || duration < 1 || duration > 1440 ||
-      conflictFor(plan, date, start, duration)) return plan;
-  const planVersionId = plan.dayModes?.[date]?.templateId || automaticTemplate(plan, date)?.id || null;
-  const row = {
-    ...(continuedFrom ? { continuedFrom, continuedOn } : {}),
-    id, name, start, duration, weight, dayOnly: true, customized: true,
-    planVersionId, completed: false, actualMinutes: 0, timeSource: "planned", updatedAt: stamp(),
-  };
-  return { ...plan, days: { ...plan.days, [date]: { ...plan.days[date], [id]: row } } };
 }

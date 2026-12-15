@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
-import { blocksForDay, emptyPlan, toggleCompletion, validatePlan } from "../src/planner/model";
-import { addToTomorrow, conflictFor, nextSession, reviewActivities, weeklyChange } from "../src/planner/review";
+import { emptyPlan, toggleCompletion } from "../src/planner/model";
+import { nextSession, reviewActivities, weeklyChange } from "../src/planner/review";
 
 const today = "2026-12-12";
 const tomorrow = "2026-12-13";
@@ -14,26 +14,25 @@ it("keeps recorded minutes independent of checkmarks", () => {
   const undone = toggleCompletion(checked, today, "c");
   expect(undone.days[today].c).toMatchObject({ completed: false, actualMinutes: 35 });
   expect(toggleCompletion(plan, today, "g").days[today].g.actualMinutes).toBe(0);
-  expect(reviewActivities(undone, [today])[0].partial.id).toBe("c");
+  expect(reviewActivities(undone, [today])[0]).toMatchObject({ name: "Coding", minutes: 35, planned: 60 });
 });
 
-it("reports overnight time once and catches conflicts across midnight", () => {
+it("reports overnight time once across midnight", () => {
   const plan = emptyPlan();
   plan.days[today] = { s: { ...coding, id: "s", name: "Sleep", start: "23:00", duration: 480, actualMinutes: 450 } };
   expect(reviewActivities(plan, [tomorrow])[0]).toMatchObject({ planned: 420, minutes: 390 });
   expect(reviewActivities(plan, [today, tomorrow])[0].minutes).toBe(450);
-  expect(conflictFor(plan, tomorrow, "06:50", 15).name).toBe("Sleep");
-  expect(conflictFor(plan, tomorrow, "07:00", 30)).toBeNull();
 });
 
-it("creates a single day exception beside an automatic timetable", () => {
+it("orders activities by recorded time and keeps unlogged plans visible", () => {
   const plan = emptyPlan();
-  plan.templates.weekend = { id: "weekend", name: "Weekend", updatedAt: 3, autoDays: [0], blocks: [gym] };
-  expect(addToTomorrow(plan, tomorrow, { ...coding, start: "17:45" })).toBe(plan);
-  const saved = addToTomorrow(plan, tomorrow, { ...coding, duration: 25, weight: 2 });
-  expect(blocksForDay(validatePlan(saved), tomorrow).map(b => b.name)).toEqual(["Coding", "Gym"]);
-  expect(blocksForDay(saved, "2026-12-20").map(b => b.name)).toEqual(["Gym"]);
-  expect(plan.days).toEqual({});
+  plan.days[today] = { c: { ...coding, actualMinutes: 15 }, g: { ...gym, actualMinutes: 45 } };
+  plan.days[tomorrow] = { c: coding, s: { ...gym, id: "s", name: "Study" } };
+  expect(reviewActivities(plan, [today, tomorrow])).toMatchObject([
+    { name: "Gym", minutes: 45, planned: 60 },
+    { name: "Coding", minutes: 15, planned: 120 },
+    { name: "Study", minutes: 0, planned: 60 },
+  ]);
 });
 
 it("uses two distinct weeks with sufficient logged days", () => {

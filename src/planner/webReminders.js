@@ -25,7 +25,7 @@ export function webNotificationOptions(row) {
   return {
     body: row.end ? 'Your planned block has ended. Open your plan to mark it done or log time.'
       : 'Your planned block starts now. Open your plan to log time.',
-    icon:'/notification-logo.png?v=5',badge:'/notification-badge.png',tag:`tymvera:${row.id}`,
+    icon:'/notification-logo.png?v=6',badge:'/notification-badge.png',tag:`tymvera:${row.id}`,
     renotify:false,data:{date:row.date},actions:[{action:'open',title:'Open plan'}],
   };
 }

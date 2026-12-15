@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="body" x2=".8" y2="1">
+      <stop stop-color="#86eaff"/><stop offset=".35" stop-color="#3675ff"/>
+      <stop offset=".69" stop-color="#173ebf"/><stop offset="1" stop-color="#8276ff"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".9" cy=".12" r=".74">
+      <stop stop-color="#fff" stop-opacity=".93"/><stop offset=".48" stop-color="#a7d8ff" stop-opacity=".43"/><stop offset="1" stop-color="#778cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ice" x1="0" x2=".2" y2="1">
+      <stop stop-color="white"/><stop offset=".68" stop-color="#e6f7ff"/><stop offset="1" stop-color="#93caff"/>
+    </linearGradient>
+    <linearGradient id="fold" x2="1" y2=".45">
+      <stop stop-color="#5579ea"/><stop offset=".52" stop-color="#a8eaff"/><stop offset=".93" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".4" y2="1">
+      <stop stop-color="#fff"/><stop offset=".52" stop-color="#c1e6ff" stop-opacity=".18"/><stop offset="1" stop-color="#a4e3ff"/>
+    </linearGradient>
+    <clipPath id="squircle"><rect x="6" y="6" width="244" height="244" rx="60"/></clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="256" height="256" fill="url(#body)"/>
+    <path d="M-10 198Q66 111 169 140T285 41V0H0Z" fill="url(#light)"/>
+    <path d="M-30 220Q12 121 147 151T260 56V300H0" fill="#030094" opacity=".15"/>
+    <path d="M-8 247C88 109 190 241 259 90" fill="none" stroke="#a7faff" stroke-width="10" opacity=".15"/>
+    <path d="M-8 243C88 105 190 237 259 86" fill="none" stroke="#c7ffff" stroke-width="1.6" opacity=".5"/>
+    <path d="M53 68H198L157 115V181L136 221L101 187V114Z" fill="#102197" opacity=".27"/>
+    <g stroke="url(#edge)" stroke-linejoin="round" stroke-width="2">
+      <path d="M102 116L136 150V210Q136 216 131 211L108 189Q102 183 102 174Z" fill="url(#ice)"/>
+      <path d="M83 100H140L153 113Q162 122 162 133V185L136 159V144Q136 130 123 119Z" fill="url(#fold)"/>
+      <path d="M46 66Q43 61 49 61H154L116 100H80Q71 100 66 93Z" fill="url(#ice)"/>
+      <path d="M129 100L161 66Q170 56 184 56H216L181 93Q175 100 164 100Z" fill="url(#fold)"/>
+    </g>
+  </g>
+  <rect x="7.5" y="7.5" width="241" height="241" rx="59" fill="none" stroke="url(#edge)" stroke-width="3"/>
+</svg>

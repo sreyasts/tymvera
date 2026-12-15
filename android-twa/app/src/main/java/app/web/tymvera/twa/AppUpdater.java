@@ -159,7 +159,7 @@ final class AppUpdater {
    String ver=new JSONObject(prefs(c).getString("selected","{}")).optString("version",candidate(c).optString("version"));
    if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
        != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-   NotificationManagerCompat.from(c).notify(READY_NOTIFICATION,new NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_tymvera_monochrome).setLargeIcon(ReminderStore.brandLogo(c)).setColor(0xff356b50).setContentTitle("TYMVERA update ready").setContentText("Tap to install "+ver).setContentIntent(tap).setAutoCancel(true).build());
+   NotificationManagerCompat.from(c).notify(READY_NOTIFICATION,new NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_tymvera_monochrome).setLargeIcon(ReminderStore.brandLogo(c)).setColor(0xff2952cf).setContentTitle("TYMVERA update ready").setContentText("Tap to install "+ver).setContentIntent(tap).setAutoCancel(true).build());
   }catch(Exception ignored){}
  }
 }

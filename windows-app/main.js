@@ -407,7 +407,7 @@ async function handleNativeRequest(id, method, json) {
       const dark = !!data.dark;
       nativeTheme.themeSource = dark ? 'dark' : 'light';
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setBackgroundColor(dark ? '#181b19' : '#f8f9f5');
+        mainWindow.setBackgroundColor(dark ? '#0b1530' : '#ddeaff');
       }
       replyToRenderer(id, true, null);
       break;
@@ -440,7 +440,7 @@ function createMainWindow(startHidden = false, targetDate = '') {
     show: !startHidden,
     title: 'TYMVERA',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#181b19' : '#f8f9f5',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1530' : '#ddeaff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

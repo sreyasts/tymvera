@@ -95,7 +95,7 @@ public class NotificationSmokeInstrumentation extends Instrumentation {
    ReminderStore.test(c);Notification test=awaitNotification(c,923401,true);
    check(test!=null,"Test notification missing from Android notification manager");
    check(test.getSmallIcon().getResId()==R.drawable.ic_tymvera_monochrome,"Wrong small icon");
-   check(test.color==android.graphics.Color.rgb(53,107,80),"Wrong app accent");
+   check(test.color==android.graphics.Color.rgb(41,82,207),"Wrong app accent");
    check(Notification.CATEGORY_REMINDER.equals(test.category),"Wrong category");
    check(test.contentIntent!=null,"Missing tap action");
    checkLogo(c,test,"Notification card uses the wrong logo");

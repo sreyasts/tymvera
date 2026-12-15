@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import React, { useState } from "react";
 import { blocksForDay, newId, stamp, saveRoutineVersion, WEIGHTS, taskWeight, renameTask, blockEnd, selectDayVersion, visibleRoutineVersions, automaticTemplate, dateKey } from "./model";
 import { taskNames } from "./progress";
@@ -81,10 +82,10 @@ export default function RoutineVersions({
         <>
           <div className="button-row">
             <button className="primary" onClick={() => start("copy")}>
-              Copy this timetable
+              <Icon name="layers" />Copy this timetable
             </button>
             <button className="text-button" onClick={() => start("blank")}>
-              Start blank
+              <Icon name="plus" />Start blank
             </button>
           </div>
           <div className="version-list">

@@ -40,7 +40,7 @@ public class MainActivity extends AppCompatActivity {
  }
 
  private void applyAppearance(boolean dark){
-  int bgColor=Color.parseColor(dark?"#181b19":"#f8f9f5");
+  int bgColor=Color.parseColor(dark?"#0b1530":"#ddeaff");
   if(rootContainer!=null)rootContainer.setBackgroundColor(bgColor);
   if(web!=null)web.setBackgroundColor(bgColor);
   getWindow().setBackgroundDrawable(new ColorDrawable(bgColor));
@@ -60,7 +60,7 @@ public class MainActivity extends AppCompatActivity {
  @SuppressLint("SetJavaScriptEnabled")
  private WebView createConfiguredWebView(boolean clearHttpCache,boolean dark){
   WebView w=new WebView(this);
-  w.setBackgroundColor(Color.parseColor(dark?"#181b19":"#f8f9f5"));
+  w.setBackgroundColor(Color.parseColor(dark?"#0b1530":"#ddeaff"));
   w.setOverScrollMode(View.OVER_SCROLL_NEVER);
   w.setVerticalScrollBarEnabled(false);
   w.setHorizontalScrollBarEnabled(false);
@@ -97,7 +97,7 @@ public class MainActivity extends AppCompatActivity {
    }
    @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError err){
     if(r.isForMainFrame()){
-     String html="<!doctype html><html><body style='margin:0;padding:32px;font-family:sans-serif;background:"+(resolveDarkTheme(getResources().getConfiguration())?"#181b19;color:#e5eae3":"#f8f9f5;color:#222c27")+"'><h2>TYMVERA could not load</h2><p>Tap Retry to reload your planner.</p><button onclick=\"location.replace('"+startUrl+"')\" style='padding:12px 20px;border:0;border-radius:10px;background:#356b50;color:#fff;font-size:15px'>Retry</button></body></html>";
+     String html="<!doctype html><html><body style='margin:0;padding:32px;font-family:sans-serif;background:"+(resolveDarkTheme(getResources().getConfiguration())?"#0b1530;color:#f1f6ff":"#ddeaff;color:#112245")+"'><h2>TYMVERA could not load</h2><p>Tap Retry to reload your planner.</p><button onclick=\"location.replace('"+startUrl+"')\" style='padding:12px 20px;border:0;border-radius:10px;background:#2952cf;color:#fff;font-size:15px'>Retry</button></body></html>";
      v.loadDataWithBaseURL("https://appassets.androidplatform.net/assets/",html,"text/html","UTF-8",null);
      triggerNativeFallbackUpdatePrompt();
     }
