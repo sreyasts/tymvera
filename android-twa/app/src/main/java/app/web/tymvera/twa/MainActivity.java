@@ -226,13 +226,16 @@ public class MainActivity extends AppCompatActivity {
     runOnUiThread(()->{
      if(fallbackDialogShown||isFinishing()||isDestroyed())return;
      fallbackDialogShown=true;
-     if("ready".equals(stage)||"permission".equals(stage)){installDownloadedUpdate(null);return;}
+     boolean ready="ready".equals(stage)||"permission".equals(stage);
      new androidx.appcompat.app.AlertDialog.Builder(MainActivity.this)
       .setTitle("TYMVERA "+version+" available")
-      .setMessage("A newer version is ready to download and install inside TYMVERA.")
-      .setPositiveButton("Update now",(d,w)->updates.execute(()->{
-       try{AppUpdater.start(MainActivity.this);runOnUiThread(()->watchUpdate());}catch(Exception ignored){}
-      }))
+      .setMessage(ready?"The verified update is ready to install.":"Finish updating inside TYMVERA.")
+      .setPositiveButton(ready?"Install update":"Update now",(d,w)->{
+       if(ready){installDownloadedUpdate(null);return;}
+       updates.execute(()->{
+        try{AppUpdater.start(MainActivity.this);AppUpdater.prefs(this).edit().putBoolean("requested",true).apply();runOnUiThread(()->watchUpdate());}catch(Exception ignored){}
+       });
+      })
       .setNegativeButton("Not now",null)
       .show();
     });

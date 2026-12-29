@@ -153,6 +153,10 @@ option { color: var(--ink); background: var(--surface); }
 .day-ring circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .54s var(--ease); }
 .day-ring[aria-valuenow="0"] circle + circle { opacity: 0; }
 .day-ring strong { font-weight: 800; }
+.day-ring { font-variant-numeric: tabular-nums; }
+.day-ring strong, .chart-value { white-space: nowrap; }
+.bar-chart:not(.days-28) { overflow-x: auto; }
+.bar-chart:not(.days-28) .chart-column { min-width: max-content; }
 .day-focus { min-width: 0; }
 .day-focus > span { font-size: 13px; font-weight: 650; color: var(--muted); }
 .day-focus h2 { margin: 3px 0 5px; font-size: clamp(21px,3.4vw,31px); line-height: 1.16; letter-spacing: -.04em; overflow-wrap: anywhere; }

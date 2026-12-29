@@ -11,7 +11,7 @@ function resolveNativeBinaries() {
     fromRoot("./android-twa/app/build/outputs/apk/release/app-release.apk"),
   ];
   const windowsCandidates = [
-    fromRoot("./windows-app/dist/TYMVERA-Windows-3.4.6-x64.exe"),
+    fromRoot("./windows-app/dist/TYMVERA-Windows-3.4.7-x64.exe"),
   ];
   return {
     "downloads/TYMVERA-Android.bin": androidCandidates.find((p) => existsSync(p)) || null,

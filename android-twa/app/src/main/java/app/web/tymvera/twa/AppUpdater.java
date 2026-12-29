@@ -36,12 +36,21 @@ final class AppUpdater {
    try(InputStream input=connection.getInputStream()){int count;while((count=input.read(buffer))!=-1){if(body.size()+count>2*1024*1024)throw new IOException("Update response was too large.");body.write(buffer,0,count);}}
    JSONObject latest=UpdatePolicy.latest(new JSONArray(body.toString("UTF-8")),BuildConfig.VERSION_NAME);
    SharedPreferences.Editor edit=prefs(c).edit().putLong("checked",System.currentTimeMillis()).remove("checkError");
-   if(latest!=null)edit.putString("candidate",latest.toString());else if(!active(c))edit.remove("candidate");
-   edit.apply();return status(c);
+   if(latest!=null){
+    if(!latest.optString("version").equals(candidate(c).optString("version"))&&!active(c))edit.remove("state").remove("error");
+    edit.putString("candidate",latest.toString());
+   }else if(!active(c))edit.remove("candidate");
+   edit.apply();
+   JSONObject current=status(c);
+   if(latest!=null&&"idle".equals(current.optString("state"))){
+    try{return start(c,false);}catch(Exception e){error(c,"Automatic download failed. Tap Update to retry.");return status(c);}
+   }
+   return current;
   }catch(Exception e){prefs(c).edit().putString("checkError","Could not check for updates. Check your connection and retry.").apply();throw e;}finally{connection.disconnect();}
  }
  private static boolean active(Context c){String state=prefs(c).getString("state","");if("downloading".equals(state)||"verifying".equals(state))return true;if("ready".equals(state)||"permission".equals(state))return readyFile(c).isFile();return false;}
- static synchronized JSONObject start(Context c)throws Exception{
+ static JSONObject start(Context c)throws Exception{return start(c,true);}
+ private static synchronized JSONObject start(Context c,boolean requested)throws Exception{
   JSONObject selected=candidate(c);if(!selected.has("version")||UpdatePolicy.compare(selected.getString("version"),BuildConfig.VERSION_NAME)<=0)throw new IOException("No newer update is available.");
   if(active(c))return status(c);
   DownloadManager dm=c.getSystemService(DownloadManager.class);if(dm==null)throw new IOException("Android Download Manager is unavailable on this device.");
@@ -56,7 +65,7 @@ final class AppUpdater {
   long id;
   try{id=dm.enqueue(request);}catch(IllegalArgumentException|SecurityException e){throw new IOException("Android Download Manager could not start the download. Check that Downloads is enabled.");}
   if(id<=0)throw new IOException("Android Download Manager could not start the download.");
-  prefs(c).edit().putLong("download",id).putString("selected",selected.toString()).putString("state","downloading").remove("error").putBoolean("requested",true).apply();
+  prefs(c).edit().putLong("download",id).putString("selected",selected.toString()).putString("state","downloading").remove("error").putBoolean("requested",requested).remove("pendingInstall").apply();
   return status(c);
  }
  static JSONObject status(Context c)throws Exception{

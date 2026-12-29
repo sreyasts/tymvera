@@ -188,6 +188,7 @@ export function blocksForDay(plan, date) {
     if (
       records[id]?.planVersionId &&
       !records[id].completed &&
+      !(records[id].actualMinutes > 0) &&
       !records[id].dayOnly
     )
       delete records[id];
@@ -243,6 +244,15 @@ export function reviseRoutine(previous, changes, effectiveFrom) {
     ],
   };
 }
+export function progressPercent(earned, planned) {
+  if (!(planned > 0) || !(earned > 0)) return 0;
+  const percent = earned * 100 / planned;
+  if (percent < 0.05 || (Math.abs(percent - 100) < 0.05 && earned !== planned)) {
+    return Number(percent.toFixed(3));
+  }
+  return Math.round(percent * 10) / 10;
+}
+
 export function dayStats(blocks) {
   const completed = blocks.filter((b) => b.completed);
   const totalWeight = blocks.reduce((sum, b) => sum + taskWeight(b), 0);
@@ -251,9 +261,7 @@ export function dayStats(blocks) {
     totalWeight, doneWeight,
     total: blocks.length,
     done: completed.length,
-    percent: totalWeight
-      ? Math.round((doneWeight / totalWeight) * 100)
-      : 0,
+    percent: progressPercent(doneWeight, totalWeight),
     minutes: blocks.reduce(
       (sum, b) =>
         sum +
@@ -280,14 +288,27 @@ export function toggleCompletion(plan, date, id) {
   return { ...plan, days: { ...plan.days, [date]: { ...plan.days[date], [id]: updated } } };
 }
 
-export function recordTaskTime(plan, date, id, minutes) {
+export function loggedProgress(minutes, duration) {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440)
     throw new Error('Choose a time between 0 and 24 hours.');
+  return { actualMinutes: minutes, completed: minutes >= duration, timeSource: 'logged' };
+}
+
+export function editedProgress(block, minutes, duration) {
+  const previous = block?.actualMinutes ?? (block?.completed ? block.duration : 0);
+  const actual = minutes ?? 0;
+  if (actual !== previous || (actual > 0 && duration !== block?.duration)) {
+    return loggedProgress(actual, duration);
+  }
+  return { completed: !!block?.completed, actualMinutes: actual, timeSource: block?.timeSource || 'planned' };
+}
+
+export function recordTaskTime(plan, date, id, minutes) {
   const block = blocksForDay(plan,date).find(b=>b.id===id);
   if (!block) return plan;
   return {...plan,days:{...plan.days,[date]:{...(plan.days[date]||{}),[id]:{
-    ...block, actualMinutes:minutes, completed:minutes>=block.duration,
-    customized:true, timeSource:'logged', updatedAt:stamp(),
+    ...block, ...loggedProgress(minutes, block.duration),
+    customized:true, updatedAt:stamp(),
   }}}};
 }
 export function visibleRoutineVersions(plan) {

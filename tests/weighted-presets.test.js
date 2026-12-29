@@ -1,9 +1,36 @@
 import {describe, it, expect} from 'vitest';
 import {emptyPlan, blocksForDay, dayStats, saveRoutineVersion, selectDayVersion, renameTask, mergePlans, blockEnd, recordTaskTime, visibleRoutineVersions} from '../src/planner/model';
-import {progressSeries, taskTotals, groupProgress} from '../src/planner/progress';
+import {progressSeries, taskTotals, groupProgress, periodStats} from '../src/planner/progress';
+import {editedProgress, toggleCompletion} from '../src/planner/model';
 const row=(id,weight=2,extra={})=>({id,name:id,start:'09:00',duration:120,weight,updatedAt:10,...extra});
 function plan(){return {...emptyPlan(),trackingStart:'2026-11-01',templates:{weekday:{id:'weekday',name:'Weekdays',autoDays:[1,2,3,4,5],blocks:[row('study',4)],updatedAt:10},sat:{id:'sat',name:'Saturday',autoDays:[6],blocks:[row('gym',2)],updatedAt:10},sun:{id:'sun',name:'Sunday',autoDays:[0],blocks:[row('skills',4)],updatedAt:10}}};}
 describe('Weighted automatic day presets',()=>{
+ it('recalculates weighted time after a shorter log, overtime, a manual check and a clear',()=>{
+  const date='2026-11-02';
+  let p=plan();
+  p.templates.weekday.blocks.push(row('walk',1,{duration:30}));
+  const stats=()=>dayStats(blocksForDay(p,date));
+  p=recordTaskTime(p,date,'study',60);
+  expect(stats()).toMatchObject({percent:40,done:0,minutes:60});
+  p=toggleCompletion(p,date,'study');
+  expect(stats()).toMatchObject({percent:80,done:1,minutes:60});
+  p=recordTaskTime(p,date,'study',180);
+  expect(stats()).toMatchObject({percent:120,done:1,minutes:180});
+  const study=p.days[date].study;
+  Object.assign(study,editedProgress(study,30,120));
+  expect(stats()).toMatchObject({percent:20,done:0,minutes:30});
+  Object.assign(study,editedProgress(study,30,20),{duration:20});
+  expect(stats()).toMatchObject({percent:120,done:1});
+  Object.assign(study,editedProgress(study,null,20));
+  expect(stats()).toMatchObject({percent:0,done:0,minutes:0});
+ });
+ it('totals raw points across days, including overtime, rather than averaging percentages',()=>{
+  const a=dayStats([row('Study',4,{actualMinutes:180})]);
+  const b=dayStats([row('Walk',1,{actualMinutes:10})]);
+  expect(periodStats([a,b])).toMatchObject({percent:121.7,totalWeight:5,minutes:190});
+  expect(periodStats([]).percent).toBe(0);
+  expect(dayStats([row('Study',4,{actualMinutes:1,duration:240})]).percent).toBe(0.4);
+ });
  it('awards extra priority points beyond full completion and preserves bonus in graphs',()=>{
   let p=plan();p=recordTaskTime(p,'2026-11-02','study',180);
   expect(dayStats(blocksForDay(p,'2026-11-02'))).toMatchObject({percent:150,doneWeight:6,totalWeight:4,done:1});

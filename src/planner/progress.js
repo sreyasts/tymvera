@@ -2,6 +2,7 @@ import {
   blocksForDay,
   dateKey,
   dayStats,
+  progressPercent,
   shiftDate,
   taskKey,
   TRACKING_START,
@@ -45,6 +46,18 @@ export function progressSeries(
       previous.reduce((sum,b)=>sum+minutesOnDate(b,shiftDate(date,-1),date),0)};
   });
 }
+export function periodStats(series) {
+  let done = 0, total = 0, minutes = 0, doneWeight = 0, totalWeight = 0;
+  for (const day of series) {
+    done += day.done;
+    total += day.total;
+    minutes += day.minutes;
+    doneWeight += day.doneWeight;
+    totalWeight += day.totalWeight;
+  }
+  return { done, total, minutes, doneWeight, totalWeight, percent: progressPercent(doneWeight, totalWeight) };
+}
+
 export function groupProgress(series) {
   if (series.length <= 28)
     return series.map((d) => ({
@@ -56,29 +69,20 @@ export function groupProgress(series) {
       end: d.date,
     }));
   const groups = new Map();
-  for (const day of series) {
+  for (const [index, day] of series.entries()) {
     const key =
       series.length <= 90
-        ? String(Math.floor(series.indexOf(day) / 7))
+        ? String(Math.floor(index / 7))
         : day.date.slice(0, 7);
-    const group = groups.get(key) || {
-      date: day.date,
-      end: day.date,
-      done: 0,
-      total: 0,
-      minutes: 0, totalWeight: 0, doneWeight: 0,
-    };
-    group.end = day.date;
-    group.done += day.done;
-    group.total += day.total;
-    group.minutes += day.minutes;
-    group.totalWeight += day.totalWeight; group.doneWeight += day.doneWeight;
+    const group = groups.get(key) || [];
+    group.push(day);
     groups.set(key, group);
   }
   return [...groups.values()].map((g) => ({
-    ...g,
-    percent: g.totalWeight ? Math.round((g.doneWeight / g.totalWeight) * 100) : 0,
-    label: new Date(g.date + "T12:00:00").toLocaleDateString(
+    ...periodStats(g),
+    date: g[0].date,
+    end: g.at(-1).date,
+    label: new Date(g[0].date + "T12:00:00").toLocaleDateString(
       undefined,
       series.length <= 90
         ? { month: "short", day: "numeric" }

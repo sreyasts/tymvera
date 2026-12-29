@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 
 const RELEASES_API = 'https://api.github.com/repos/sreyasts/tymvera/releases?per_page=20';
 const SEMVER_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
-const TAG_RE = /^v(\d{1,6}\.\d{1,6}\.\d{1,6})(?:-(?:phone-test|release|beta))?$/;
+const TAG_RE = /^v(\d{1,6}\.\d{1,6}\.\d{1,6})$/;
 
 function compareVersions(a, b) {
   if (!SEMVER_RE.test(String(a || '')) || !SEMVER_RE.test(String(b || ''))) {
@@ -26,13 +26,12 @@ function selectLatestWindowsRelease(releases, installedVersion, isPortable = fal
   if (!Array.isArray(releases)) return null;
   let best = null;
   for (const release of releases) {
-    if (!release || release.draft) continue;
+    if (!release || release.draft || release.prerelease) continue;
     const tag = String(release.tag_name || '');
     const tagMatch = TAG_RE.exec(tag);
     if (!tagMatch) continue;
     const tagVersion = tagMatch[1];
     const assets = Array.isArray(release.assets) ? release.assets : [];
-    const expectedPrefix = isPortable ? 'TYMVERA-Windows-Portable-' : 'TYMVERA-Windows-';
     for (const asset of assets) {
       if (!asset || asset.state !== 'uploaded') continue;
       const name = String(asset.name || '');
@@ -48,6 +47,7 @@ function selectLatestWindowsRelease(releases, installedVersion, isPortable = fal
       if (size <= 0 || size > 300 * 1024 * 1024) continue;
       const digest = String(asset.digest || '');
       const sha256 = /^sha256:([0-9a-fA-F]{64})$/.test(digest) ? digest.slice(7).toLowerCase() : '';
+      if (!sha256) continue;
       if (compareVersions(version, installedVersion) <= 0) continue;
       if (best && compareVersions(version, best.version) <= 0) continue;
       best = { version, name, url, size, sha256 };
@@ -154,6 +154,17 @@ function downloadWithRedirects(url, destPath, userAgent, onProgress, redirectsLe
   });
 }
 
+async function verifiedInstaller(file, selected) {
+  try {
+    if ((await fs.promises.stat(file)).size !== selected.size) return false;
+    const hash = crypto.createHash('sha256');
+    for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+    return hash.digest('hex') === selected.sha256;
+  } catch {
+    return false;
+  }
+}
+
 function createWindowsUpdater({ app, getInstalledVersion, onBeforeQuitForUpdate }) {
   const isPortable = !!process.env.PORTABLE_EXECUTABLE_FILE;
   let candidate = null;
@@ -189,9 +200,18 @@ function createWindowsUpdater({ app, getInstalledVersion, onBeforeQuitForUpdate 
     }
     try {
       const releases = await fetchJson(RELEASES_API, `TYMVERA-Windows/${getInstalledVersion()}`);
-      candidate = selectLatestWindowsRelease(releases, getInstalledVersion(), isPortable);
+      const latest = selectLatestWindowsRelease(releases, getInstalledVersion(), isPortable);
       checkedAt = Date.now();
-      if (state === 'error') error = '';
+      if (state === 'downloading' || state === 'verifying') return status();
+      if (latest?.sha256 !== candidate?.sha256 || latest?.version !== candidate?.version ||
+          (state === 'ready' && !fs.existsSync(readyPath))) {
+        candidate = latest;
+        state = 'idle';
+        readyPath = '';
+        progress = bytesDownloaded = totalBytes = 0;
+      }
+      if (state !== 'error') error = '';
+      if (candidate && state === 'idle') return await start();
       return status();
     } catch (err) {
       error = err?.message || 'Could not check for updates.';
@@ -220,6 +240,17 @@ function createWindowsUpdater({ app, getInstalledVersion, onBeforeQuitForUpdate 
     readyPath = '';
 
     const selected = candidate;
+    if (fs.existsSync(targetPath)) {
+      state = 'verifying';
+      if (await verifiedInstaller(targetPath, selected)) {
+        readyPath = targetPath;
+        state = 'ready';
+        progress = 100;
+        bytesDownloaded = selected.size;
+        return status();
+      }
+      state = 'downloading';
+    }
     downloadWithRedirects(
       selected.url,
       partPath,
@@ -237,7 +268,7 @@ function createWindowsUpdater({ app, getInstalledVersion, onBeforeQuitForUpdate 
         if (selected.size > 0 && size !== selected.size) {
           throw new Error('Downloaded installer size mismatch.');
         }
-        if (selected.sha256 && sha256 !== selected.sha256) {
+        if (sha256 !== selected.sha256) {
           throw new Error('Downloaded installer SHA-256 verification failed.');
         }
         fs.rmSync(targetPath, { force: true });
@@ -255,10 +286,18 @@ function createWindowsUpdater({ app, getInstalledVersion, onBeforeQuitForUpdate 
     return status();
   }
 
-  function install() {
-    if (!readyPath || !fs.existsSync(readyPath)) {
+  async function install() {
+    if (state !== 'ready' || !readyPath || !candidate) {
       throw new Error('The update installer is not ready yet.');
     }
+    state = 'verifying';
+    if (!await verifiedInstaller(readyPath, candidate)) {
+      readyPath = '';
+      state = 'error';
+      error = 'Installer verification failed. Tap Update to download again.';
+      throw new Error(error);
+    }
+    state = 'ready';
     const child = spawn(readyPath, [], {
       detached: true,
       stdio: 'ignore',

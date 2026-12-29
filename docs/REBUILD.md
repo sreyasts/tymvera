@@ -19,7 +19,7 @@ npm run preview
 - Cloud: `users/<uid>/planner_v3/routines`, `templates`, `day_modes`, and `YYYY-MM-DD` documents. Records contain timestamps; deleted records remain tombstones. Transactions merge individual records. Only changed documents are sent. Initial cloud read failures prevent uploads until successful retry.
 - Routines carry dated versions. Historical planned blocks derive from the effective version; day records override individual occurrences. Completed records, explicit removals and daily customizations survive routine changes.
 - Account manages saved alternative day-plan versions. Today's Day plan selector switches immediately between a saved version and the usual weekly routine, preserving completed work and manual tasks. Manual blocks can remain one-off or repeat on selected weekdays.
-- Progress groups task names with NFKC Unicode normalization, trimmed/collapsed whitespace, and lowercase matching. Actual logged minutes accumulate across matching names; completing a block supplies planned minutes when actual time has not been entered.
+- Progress groups task names with NFKC Unicode normalization, trimmed/collapsed whitespace, and lowercase matching. Checking a block grants full priority credit and preserves logged minutes. Day, chart and period percentages use earned points divided by planned points, including overtime.
 - Progress periods are rolling 7, 28, 90, and 365 days, plus Lifetime from `2026-10-31` through today. Earlier recovered history is preserved outside that lifetime baseline; its link opens the 365-day view. Charts group up to 28 days daily, 29–90 days weekly, and longer ranges monthly; exact daily rows remain available.
 - Old history/presets migrate into the guest store on the same browser origin/profile. Cloud legacy data migrates on first sign-in if no v3 documents exist. No old stores are deleted. Account and guest plans merge only on explicit request.
 - JSON backup import accepts the v3 format and merges by record timestamps. Old local data remains available to legacy recovery tools; cross-browser/profile data cannot be automatically accessed by a webpage.
@@ -33,6 +33,10 @@ Keep the existing tymvera.web.app origin serving the same bundle for installed P
 Popup sign-in is attempted first; blocked or unsupported popups fall back to redirect. User cancellation does not force a redirect. The Android host uses Credential Manager and native Google credentials, passed to the same Firebase project; it does not open Google login inside its WebView.
 
 Local changes work offline after the app shell is cached. Google sync uses transactions and waits for connectivity. The Account screen differentiates local storage from server acknowledgement. Automatic error retry runs after 30 seconds while online. Reconnect and manual retry also retry hydration/sync.
+
+## In-app updates
+
+Starting with 3.4.7, Android and Windows download stable updates when a release check finds a newer version. Installation still requires user action. Publish all three assets together under a stable `vX.Y.Z` tag. Use `TYMVERA-Android-X.Y.Z.apk`, `TYMVERA-Windows-X.Y.Z-x64.exe` and `TYMVERA-Windows-Portable-X.Y.Z-x64.exe`. Verify that the GitHub API returns SHA-256 digests before publishing. Use the existing Android signing identity and increase the version code.
 
 ## Release checks
 

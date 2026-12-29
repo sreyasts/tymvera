@@ -335,7 +335,7 @@ async function handleNativeRequest(id, method, json) {
       break;
     }
     case 'installUpdate': {
-      replyToRenderer(id, winUpdater.install(), null);
+      replyToRenderer(id, await winUpdater.install(), null);
       break;
     }
     case 'status': {

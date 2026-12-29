@@ -3,7 +3,10 @@ import org.junit.Test;
 import org.json.*;
 import static org.junit.Assert.*;
 public class UpdatePolicyTest {
- private JSONObject release(String version)throws Exception{return new JSONObject().put("tag_name","v"+version+"-phone-test").put("assets",new JSONArray().put(new JSONObject().put("name","TYMVERA-Android-"+version+".apk").put("state","uploaded").put("digest","sha256:"+new String(new char[64]).replace('\0','a')).put("size",11000000).put("browser_download_url","https://github.com/sreyasts/tymvera/releases/download/v"+version+"-phone-test/TYMVERA-Android-"+version+".apk")));}
+ private JSONObject release(String version)throws Exception{return new JSONObject().put("tag_name","v"+version).put("assets",new JSONArray().put(new JSONObject().put("name","TYMVERA-Android-"+version+".apk").put("state","uploaded").put("digest","sha256:"+new String(new char[64]).replace('\0','a')).put("size",11000000).put("browser_download_url","https://github.com/sreyasts/tymvera/releases/download/v"+version+"/TYMVERA-Android-"+version+".apk")));}
+ @Test public void skipsPrereleases()throws Exception{
+  assertNull(UpdatePolicy.latest(new JSONArray().put(release("3.4.7").put("prerelease",true)),"3.4.6"));
+ }
  @Test public void currentAndOlderVersionsDoNotOfferAnUpdate()throws Exception{assertNull(UpdatePolicy.latest(new JSONArray().put(release("3.3.0")).put(release("3.2.2")),"3.3.0"));}
  @Test public void picksNewestPublishedVersionNumerically()throws Exception{JSONObject selected=UpdatePolicy.latest(new JSONArray().put(release("3.9.9")).put(release("3.10.0")),"3.3.0");assertEquals("3.10.0",selected.getString("version"));}
  @Test public void refusesDraftsWrongHostsAndMissingChecksums()throws Exception{

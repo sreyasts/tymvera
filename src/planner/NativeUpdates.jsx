@@ -43,18 +43,18 @@ function UpdateProgressBar({status}){
  const pct=status.state==='verifying'?100:Math.max(2,Math.min(100,Number(status.progress)||0));
  const doneLabel=formatMegabytes(status.bytesDownloaded);
  const totalLabel=formatMegabytes(status.totalBytes);
- const detail=status.state==='verifying'?'Verifying SHA-256 checksum and app signature…':totalLabel?`Downloading in app · ${doneLabel||'0.0 MB'} / ${totalLabel} (${status.progress||0}%)`:`Downloading in app · ${status.progress||0}%`;
+ const detail=status.state==='verifying'?hasNativeWindows()?'Verifying installer checksum…':'Verifying checksum and app signature…':totalLabel?`Downloading in app · ${doneLabel||'0.0 MB'} / ${totalLabel} (${status.progress||0}%)`:`Downloading in app · ${status.progress||0}%`;
  return <div aria-live="polite"><div className="completion-track" role="progressbar" aria-label="Update download progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:`${pct}%`}}/></div><p className="fine-print">{detail}</p></div>;
 }
 export function UpdateNotice({controller}){
  const {status,error}=controller;if(!hasNativeHost()||!status?.available)return null;
- return <aside className="update-notice" aria-label="App update"><div><strong>TYMVERA {status.version} is available</strong><p>{status.state==='permission'?'Allow installs from TYMVERA in Android settings, then tap Allow & install.':status.state==='ready'?'Verified and ready to install inside TYMVERA.':status.state==='downloading'||status.state==='verifying'?'Downloading and verifying directly inside TYMVERA. Your plan stays usable.':'Download and install inside the app while keeping your plan and progress.'}</p><UpdateProgressBar status={status}/>{(error||status.error)&&<p role="alert" className="error-text">{error||status.error}</p>}</div><UpdateButton controller={controller}/></aside>;
+ return <aside className="update-notice" aria-label="App update"><div><strong>TYMVERA {status.version} is available</strong><p>{status.state==='permission'?'Allow installs from TYMVERA in Android settings, then tap Allow & install.':status.state==='ready'?'Verified and ready to install inside TYMVERA.':status.state==='downloading'||status.state==='verifying'?'Downloading and verifying directly inside TYMVERA. Your plan stays usable.':'Updates download automatically. Tap Update to retry.'}</p><UpdateProgressBar status={status}/>{(error||status.error)&&<p role="alert" className="error-text">{error||status.error}</p>}</div><UpdateButton controller={controller}/></aside>;
 }
 export default function NativeUpdates({controller}){
  if(!hasNativeHost())return null;
  const {status,error,busy,action}=controller;
  const platformNote=hasNativeWindows()
-  ?'Updates download and verify SHA-256 directly inside TYMVERA, then launch the Windows installer. Your saved plan stays in place.'
-  :'Updates download and verify SHA-256 and signing identity directly inside TYMVERA without opening a browser. Android asks you to confirm installation. Your saved plan stays in place.';
+  ?'Updates download automatically and are checked against the release checksum. Choose Install update when ready.'
+  :'Updates download automatically. Tymvera verifies the checksum and signing certificate. You choose when to install.';
  return <section className="settings-section"><h2><Icon name="download" />App version</h2><p>{status?`TYMVERA ${status.installedVersion}`:'Checking app version…'}{status?.available?` · ${status.version} available`:''}</p><UpdateProgressBar status={status}/><div className="button-row"><button className="secondary" disabled={busy||['downloading','verifying'].includes(status?.state)} onClick={()=>action('checkUpdates')}>{busy?'Checking…':'Check for updates'}</button><UpdateButton controller={controller}/></div>{(error||status?.error)&&<p className="error-text" role="alert">{error||status?.error}</p>}<p className="fine-print">{platformNote}</p></section>;
 }
